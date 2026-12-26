@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Les Cinq Reliques</title>
+<link rel="stylesheet" href="/style.css">
+<style>
+main { max-width: 760px; margin: 0 auto; padding: 8vh 20px 40px; }
+h1 { font-size: clamp(40px, 9vw, 76px); line-height: 1; }
+.reliques { font-size: clamp(30px, 7vw, 54px); margin-bottom: 14px; }
+main > p { margin: 14px 0 32px; font-size: 19px; max-width: 46ch; text-wrap: pretty; }
+.choix { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; }
+.panneau { padding: 20px; display: grid; gap: 12px; align-content: space-between; }
+form { display: flex; gap: 8px; }
+#code { text-transform: uppercase; letter-spacing: .25em; }
+</style>
+</head>
+<body>
+<main>
+  <div class="reliques" aria-hidden="true">🌾🌲🪷🏜️🌋</div>
+  <h1>Les Cinq Reliques</h1>
+  <p class="doux">Un monde à explorer à plusieurs. Réunissez les cinq reliques avant que l'Ombre ne recouvre tout. L'aventure s'affiche sur le grand écran, chacun joue depuis son téléphone.</p>
+  <div class="choix">
+    <section class="panneau"><div><h2>Grand écran</h2><p class="doux">À ouvrir sur la télé ou l'ordinateur.</p></div><button class="fort" id="creer">Créer une partie</button></section>
+    <section class="panneau"><div><h2>Joueur</h2><p class="doux">Le code est affiché sur le grand écran.</p></div>
+      <form id="f"><input id="code" maxlength="4" placeholder="CODE" aria-label="Code de la partie" autocomplete="off" required pattern="[A-Za-z]{4}"><button class="fort">Rejoindre</button></form></section>
+  </div>
+  <p id="err" role="alert"></p>
+</main>
+<script type="module">
+import { $ } from '/commun.js';
+$('#creer').onclick = async () => {
+  $('#creer').disabled = true;
+  try { const r = await fetch('/api/partie', { method: 'POST' }); if (!r.ok) throw 0; location.href = '/ecran?c=' + (await r.json()).code; }
+  catch { $('#err').textContent = "La partie n'a pas pu être créée. Réessaie dans un instant."; $('#creer').disabled = false; }
+};
+$('#f').onsubmit = e => { e.preventDefault(); location.href = '/jouer?c=' + $('#code').value.toUpperCase(); };
+</script>
+</body>
+</html>
