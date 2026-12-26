@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Les Cinq Reliques · Joueur</title>
+<link rel="stylesheet" href="/style.css">
+<style>
+#app { max-width: 480px; margin: 0 auto; padding: 12px 12px calc(20px + env(safe-area-inset-bottom)); display: grid; gap: 12px; }
+.classes { display: grid; gap: 8px; } .classes button, .ligne { display: grid; grid-template-columns: auto 1fr; gap: 2px 12px; text-align: left; align-items: center; width: 100%; }
+.classes .ic, .ligne .ic { font-size: 30px; grid-row: span 2; } .ligne small { color: var(--doux); font-size: 14px; }
+.tete { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-weight: 700; }
+.tete .pts { display: flex; gap: 6px; } .pts b { background: var(--fond); border-radius: 8px; padding: 4px 9px; white-space: nowrap; }
+.main { display: grid; grid-template-columns: repeat(auto-fit, minmax(60px, 1fr)); gap: 6px; }
+.c { padding: 6px 2px; min-height: 84px; display: grid; justify-items: center; align-content: space-between; position: relative; border-radius: 10px; font-size: 12px; line-height: 1.1; background: #efe0bf; border-color: #cdb98d; color: #2a2417; text-align: center; overflow-wrap: anywhere; }
+.c .ic { font-size: 25px; line-height: 1.1; } .c .pa { font-weight: 800; font-size: 12px; background: #2c6f9e; color: #fff; border-radius: 7px; padding: 2px 4px; white-space: nowrap; }
+.c.actif { background: #ffd23f; border-color: #fff; transform: translateY(-4px); }
+.info { min-height: 46px; }
+.deux { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; } .trois { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; } .trois button { padding: 8px 4px; }
+.onglets { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; position: sticky; top: 0; background: var(--nuit); padding: 6px 0; z-index: 5; } .onglets button { padding: 6px 2px; font-size: 14px; white-space: nowrap; }
+.carre { aspect-ratio: 1; width: 100%; }
+.stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; text-align: center; } .stats div { background: var(--fond); border-radius: 10px; padding: 8px 2px; } .stats b { display: block; font-size: 15px; white-space: nowrap; } .stats small { color: var(--doux); }
+.elem { display: grid; grid-template-columns: auto 1fr auto; gap: 10px; align-items: center; } .elem .ic { font-size: 26px; }
+.res { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; } .res small { display: block; color: var(--doux); }
+.quatre { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; } .quatre button { padding: 8px 2px; font-size: 14px; }
+.pile { display: grid; gap: 8px; }
+#msg { position: fixed; left: 12px; right: 12px; bottom: calc(16px + env(safe-area-inset-bottom)); background: var(--sang); color: #fff; border-radius: 12px; padding: 12px; text-align: center; font-weight: 700; }
+.centre { text-align: center; padding: 15vh 0 20px; display: grid; gap: 14px; } .centre .ic { font-size: 70px; line-height: 1; }
+</style>
+</head>
+<body>
+<div id="app"></div><div id="msg" role="alert" hidden></div>
+<script type="module">
+import * as G from '/game.js';
+import { $, esc, codeURL, connecter, creerPlateau, etats, dessinerMonde, decrire, texteButin } from '/commun.js';
+const code = codeURL(), app = $('#app');
+if (code.length !== 4) location.replace('/');
+// Un identifiant secret par téléphone, pour retrouver sa place après une coupure.
+let jeton; try { jeton = localStorage.getItem('jeton'); } catch { /* stockage bloqué */ }
+if (!jeton) { jeton = Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join(''); try { localStorage.setItem('jeton', jeton); } catch { /* idem */ } }
+let g = null, sel = null, plateau = null, onglet = 'carte', cls = 'gardien', carteSel = null, caseSel = null, objSel = null, slotForge = 'arme', attente;
+const env = connecter(code, {
+  ouvert: () => env({ t: 'rejoindre', jeton }),
+  etat: o => { if (!o) alerte('Connexion perdue, on réessaie…', true); else $('#msg').hidden = true; },
+  recu: m => {
+    if (m.t === 'erreur') return alerte(m.m);
+    if (m.t === 'inconnu') return inscription();
+    if (m.t === 'absente') { app.innerHTML = '<div class="centre"><h1>Partie introuvable</h1><p>Vérifie le code sur le grand écran.</p><a href="/" style="color:var(--feu)">Entrer un autre code</a></div>'; return; }
+    if (m.g.moi < 0) return;
+    if (g && (g.phase !== m.g.phase)) { onglet = 'carte'; carteSel = null; objSel = null; caseSel = null; sel = null; scrollTo(0, 0); }
+    if (g && g.pos !== m.g.pos) caseSel = null;
+    if (sel !== null && g?.phase === 'combat') { const a = moi(g)?.main, b = m.g.c && moi(m.g)?.main; if (!b || a.join() !== b.join()) sel = null; }
+    g = m.g; dessiner();
+  },
+});
+function alerte(t, reste) { const e = $('#msg'); e.textContent = t; e.hidden = false; clearTimeout(attente); if (!reste) attente = setTimeout(() => e.hidden = true, 2500); }
+const moi = s => s.c?.unites.find(u => u.camp === 'j' && u.j === s.moi);
+const boutonCarte = (id, k, actif, st) => { const c = G.carte(id); return `<button class="c ${actif ? 'actif' : ''}" data-k="${k}" data-id="${id}"><span class="pa">${c.pa} PA ${G.ELEMENTS[c.el].i}</span><span class="ic">${c.i}</span><span>${c.n}</span></button>`; };
+const sur = (s, f) => app.querySelectorAll(s).forEach(e => e.onclick = () => f(e.dataset, e));
+
+function inscription() {
+  const nom = $('#nom')?.value || '';
+  app.innerHTML = `<h1>Qui es-tu ?</h1><input id="nom" maxlength="12" placeholder="Ton prénom" aria-label="Ton prénom" autocomplete="off" value="${esc(nom)}">
+    <div class="classes">${Object.entries(G.CLASSES).map(([id, c]) => `<button data-id="${id}" class="${id === cls ? 'actif' : ''}"><span class="ic">${c.icone}</span><b>${c.nom} · ${c.pv} PV · ${G.ELEMENTS[c.el].i}</b><span class="doux">${c.desc}</span></button>`).join('')}</div><button class="fort" id="ok">Rejoindre la partie</button>`;
+  sur('.classes button', d => { cls = d.id; inscription(); });
+  $('#ok').onclick = () => { const n = $('#nom').value.trim(); if (!n) return alerte('Entre ton prénom'); env({ t: 'rejoindre', jeton, nom: n, cls }); };
+}
+const absents = () => g.joueurs.some(p => p.on === false) ? '<button id="verif">Continuer sans les joueurs déconnectés</button>' : '';
+const brancherAbsents = () => { if ($('#verif')) $('#verif').onclick = () => env({ t: 'verifier' }); };
+
+function dessiner() {
+  const p = g.joueurs[g.moi], C = G.CLASSES[p.cls];
+  if (g.phase !== 'combat') plateau = null;
+  if (g.phase === 'salon') {
+    app.innerHTML = `<div class="centre"><div class="ic">${C.icone}</div><h1>${esc(p.nom)}</h1><p class="doux">${g.joueurs.length} joueur${g.joueurs.length > 1 ? 's' : ''} dans la partie</p></div><button class="fort" id="go">Tout le monde est là, commencer</button>`;
+    $('#go').onclick = () => env({ t: 'commencer' });
+  } else if (g.phase === 'carte') ecranCarte(p, C);
+  else if (g.phase === 'combat') ecranCombat(p);
+  else if (g.phase === 'butin') {
+    if (!p.choix) app.innerHTML = `<div class="centre"><div class="ic">🎒</div><h2>C'est noté</h2><p>${texteButin(p.butin)}</p><p class="doux">On attend les autres…</p></div>${absents()}`;
+    else {
+      const st = G.stats(g, p);
+      app.innerHTML = `<div class="panneau"><p><b>Ton butin</b> : ${texteButin(p.butin)}</p><p class="doux">+${g.butin.pts} point${g.butin.pts > 1 ? 's' : ''} d'élément à placer dans l'onglet Héros</p></div><h1>Ajoute une carte</h1><p class="doux">Elle rejoint ton deck (${p.deck.length} cartes).</p><div class="pile">${p.choix.map(id => { const c = G.carte(id); return `<button class="ligne" data-id="${id}"><span class="ic">${c.i}</span><b>${c.n} · ${c.pa} PA ${G.ELEMENTS[c.el].i}</b><small>${G.texte(c, st)}</small></button>`; }).join('')}</div><button id="non">Ne rien prendre</button>`;
+      sur('.ligne', d => env({ t: 'choisir', id: d.id })); $('#non').onclick = () => env({ t: 'choisir', id: null });
+    }
+  } else {
+    app.innerHTML = `<div class="centre"><div class="ic">${g.phase === 'gagne' ? '👑' : '🌑'}</div><h1>${g.phase === 'gagne' ? 'Gagné !' : 'Perdu'}</h1></div><button class="fort" id="re">Rejouer avec le même groupe</button>`;
+    $('#re').onclick = () => env({ t: 'rejouer' });
+  }
+  brancherAbsents();
+}
+
+const V = 7; // la carte du téléphone montre 7 × 7 cases autour du groupe
+const objetHTML = (o, extra = '') => `<span class="ic">${G.SLOTS[o.slot].i}</span><b style="color:${G.RARETES[o.r].c}">${G.nomObjet(o)}${extra}</b><small>${G.RARETES[o.r].n} · ${G.texteObjet(o)}</small>`;
+const prix = (el, r) => { const [n, e] = G.COUTS[r]; return `${n} ${G.RESSOURCES[G.RESSOURCE_DE[el]].i}${e ? ` + ${e} ✨` : ''}`; };
+
+function ecranCarte(p, C) {
+  const onglets = { carte: '🗺️ Carte', heros: `${C.icone} Héros${p.pts ? ` (${p.pts})` : ''}`, sac: '🎒 Sac', deck: '📖 Deck' };
+  app.innerHTML = `<div class="onglets">${Object.entries(onglets).map(([k, t]) => `<button data-o="${k}" class="${onglet === k ? 'actif' : ''}">${t}</button>`).join('')}</div><div id="page" class="pile"></div>`;
+  sur('[data-o]', d => { onglet = d.o; objSel = null; carteSel = null; dessiner(); });
+  ({ carte: pageCarte, heros: pageHeros, sac: pageSac, deck: pageDeck })[onglet](p, $('#page'));
+}
+function pageCarte(p, page) {
+  const px = g.pos % G.L, py = Math.floor(g.pos / G.L);
+  const x0 = Math.max(0, Math.min(G.L - V, px - 3)), y0 = Math.max(0, Math.min(G.H - V, py - 3));
+  const ch = caseSel !== null ? G.chemin(g.monde, g.pos, caseSel) : null, ici = G.surPlace(g, g.moi);
+  const [titre, sous] = decrire(g, caseSel ?? g.pos);
+  let b = '';
+  if (ch) {
+    const t = g.monde[caseSel], trop = ch.length > g.pas;
+    if (G.hostile(t) && G.niveau(g, t.r, t.o === 'elite') > g.reliques.length + 2) b = '<p class="panneau" style="background:#6b2a22">⚠️ Trop fort pour vous en ce moment.</p>';
+    b += `<button class="fort" id="aller" ${trop ? 'disabled' : ''}>${trop ? `Trop loin (${ch.length} pas)` : `${G.hostile(t) ? 'Attaquer' : 'Y aller'} (${ch.length} pas)`}</button>`;
+  } else if (caseSel === null && ici) {
+    const nom = { gisement: 'Récolter', coffre: 'Ouvrir le coffre', autel: 'Prier', donjon: 'Entrer dans le donjon', final: "Affronter l'Ombre" }[ici.t];
+    b = `<button class="fort" id="ici" ${ici.libre ? '' : 'disabled'}>${ici.libre ? nom : ici.t === 'donjon' ? 'Donjon fermé' : 'Déjà pris'}</button>`;
+  } else if (caseSel === null && g.pos === G.VILLE) b = '<button class="fort" id="forge">Ouvrir la forge</button>';
+  page.innerHTML = `<div class="tete"><span>Jour ${g.jour}</span><span class="pts"><b>👣 ${g.pas} pas</b><b>Menace ${G.menace(g)}/${G.MENACE_MAX}</b></span></div>
+    <div class="monde carre"></div><div class="panneau"><b>${titre}</b><p class="doux">${sous}</p></div>${b}
+    <div class="deux"><button id="rappel" ${g.pos === G.VILLE || g.pas < 2 ? 'disabled' : ''}>🏘️ Ville (2 pas)</button><button id="nuit" class="${g.pas ? '' : 'fort'}">🌙 Camper</button></div>
+    <p class="doux">Les pas sont communs à tout le groupe. Camper passe au jour suivant et les gisements repoussent, mais la menace monte tous les ${G.REGLAGES.joursMenace} jours.</p>`;
+  dessinerMonde($('.monde'), g, { x0, y0, l: V, h: V, route: ch || [], choisie: caseSel ?? -1, k: g.moi });
+  sur('.tuile', d => { caseSel = +d.i === caseSel || +d.i === g.pos ? null : +d.i; dessiner(); });
+  if ($('#aller')) $('#aller').onclick = () => env({ t: 'aller', de: g.pos, vers: caseSel });
+  if ($('#ici')) $('#ici').onclick = () => env({ t: ['donjon', 'final'].includes(ici.t) ? ici.t : 'prendre' });
+  if ($('#forge')) $('#forge').onclick = () => { onglet = 'sac'; dessiner(); };
+  $('#rappel').onclick = () => env({ t: 'rappel' });
+  $('#nuit').onclick = e => { const n = e.currentTarget; if (g.pas && !n.dataset.sur) { n.dataset.sur = 1; n.textContent = `Perdre ${g.pas} pas ?`; } else env({ t: 'nuit', jour: g.jour }); };
+}
+function pageHeros(p, page) {
+  const s = G.stats(g, p), { e, n } = G.elements(p);
+  page.innerHTML = `<div class="stats">${[['❤️', s.pv, 'PV'], ['⚔️', '+' + s.deg, 'dégâts'], ['🛡️', '−' + s.res, 'subis'], ['💨', s.esq + ' %', 'esquive'], ['💚', '+' + s.soin, 'soins'], ['🧱', s.bou, 'bouclier'], ['🔷', s.pa, 'PA'], ['👣', s.pm, 'PM']].map(([i, v, t]) => `<div><b>${i} ${v}</b><small>${t}</small></div>`).join('')}</div>
+    <h2>Éléments${p.pts ? ` · ${p.pts} point${p.pts > 1 ? 's' : ''} à placer` : ''}</h2>
+    ${Object.entries(G.ELEMENTS).map(([k, x]) => `<div class="panneau elem" style="border-left:6px solid ${x.c}"><span class="ic">${x.i}</span><div><b>${x.n} ${e[k]}</b>${e[k] !== p.el[k] ? ` <small class="doux">(${p.el[k]} + ${e[k] - p.el[k]} équipement)</small>` : ''}<br><small class="doux">${x.desc}</small></div><button data-el="${k}" class="${p.pts ? 'fort' : ''}" ${p.pts ? '' : 'disabled'} aria-label="Ajouter un point de ${x.n}">+1</button></div>`).join('')}
+    <h2>Équipement</h2>${Object.entries(G.SLOTS).map(([k, x]) => { const o = p.equip[k]; return o ? `<button class="ligne eq" data-id="${o.id}">${objetHTML(o)}</button>` : `<div class="panneau doux">${x.i} ${x.n} : vide</div>`; }).join('')}
+    <p class="doux">2 objets du même élément : +2 dans cet élément. 4 objets : ${Object.entries(G.PANOPLIES).map(([k, x]) => `${G.ELEMENTS[k].i} ${x.t}`).join(', ')}.</p>`;
+  sur('[data-el]', d => env({ t: 'point', el: d.el }));
+  sur('.eq', d => { onglet = 'sac'; objSel = +d.id; dessiner(); });
+}
+function pageSac(p, page) {
+  const ville = g.pos === G.VILLE, tous = [...Object.values(p.equip), ...p.sac], o = tous.find(q => q.id === objSel), porte = o && p.equip[o.slot]?.id === o.id;
+  const amis = g.joueurs.map((q, i) => [q, i]).filter(([, i]) => i !== g.moi);
+  const resSel = typeof objSel === 'string' && G.RESSOURCES[objSel] ? objSel : null;
+  const actions = o ? `<div class="panneau pile"><div class="ligne">${objetHTML(o)}</div><div class="deux">${porte ? '<button data-a="desequiper">Retirer</button>' : '<button class="fort" data-a="equiper">Équiper</button><button data-a="recycler">Recycler</button>'}</div>
+      ${o.r < 2 ? `<button data-a="ameliorer" ${ville && G.coutObjet(p, o.el, o.r + 1) ? '' : 'disabled'}>Améliorer en ${G.RARETES[o.r + 1].n} : ${prix(o.el, o.r + 1)}${ville ? '' : ' (en ville)'}</button>` : ''}
+      ${porte ? '' : amis.map(([q, i]) => `<button data-don="${i}">Donner à ${esc(q.nom)}</button>`).join('')}</div>` : '';
+  page.innerHTML = `<h2>Ressources</h2><div class="res">${Object.entries(G.RESSOURCES).map(([k, x]) => `<button data-res="${k}" class="${resSel === k ? 'actif' : ''}">${x.i} ${p.res[k]}<small>${x.n}</small></button>`).join('')}</div>
+    ${resSel ? `<div class="panneau pile"><p>${G.RESSOURCES[resSel].el ? `Sert à forger les objets ${G.ELEMENTS[G.RESSOURCES[resSel].el].i}` : resSel === 'verre' ? "Remplace n'importe quelle ressource d'élément" : 'Sert à améliorer les objets'}</p>${amis.map(([q, i]) => `<button data-donres="${i}" ${p.res[resSel] ? '' : 'disabled'}>Donner 1 à ${esc(q.nom)}</button>`).join('')}</div>` : ''}
+    <h2>Objets · ${p.sac.length}/${G.SAC_MAX}</h2>${actions}
+    ${tous.filter(q => q !== o).map(q => `<button class="ligne obj" data-id="${q.id}">${objetHTML(q, p.equip[q.slot]?.id === q.id ? ' · porté' : '')}</button>`).join('') || (o ? '' : '<p class="doux">Rien pour l\'instant. Les monstres, les coffres et la forge t\'en donneront.</p>')}
+    <h2>Forge</h2>${ville ? `<div class="quatre">${Object.entries(G.SLOTS).map(([k, x]) => `<button data-slot="${k}" class="${slotForge === k ? 'actif' : ''}">${x.i}<br>${x.n}</button>`).join('')}</div>
+      ${Object.entries(G.ELEMENTS).map(([k, x]) => `<button data-forge="${k}" ${G.coutObjet(p, k, 0) ? '' : 'disabled'}>${x.i} ${G.nomObjet({ slot: slotForge, el: k })} : ${prix(k, 0)}</button>`).join('')}<p class="doux">Le verre 💠 remplace n'importe quelle ressource manquante.</p>` : '<p class="doux">Rentrez en ville pour fabriquer et améliorer des objets.</p>'}`;
+  sur('.obj', d => { objSel = +d.id; dessiner(); scrollTo(0, 0); });
+  sur('[data-res]', d => { objSel = objSel === d.res ? null : d.res; dessiner(); });
+  sur('[data-a]', d => { env(d.a === 'desequiper' ? { t: d.a, slot: o.slot } : { t: d.a, id: o.id, r: o.r }); });
+  sur('[data-don]', d => env({ t: 'donner', id: o.id, a: +d.don }));
+  sur('[data-donres]', d => env({ t: 'donner', res: resSel, a: +d.donres }));
+  sur('[data-slot]', d => { slotForge = d.slot; dessiner(); });
+  sur('[data-forge]', d => env({ t: 'forger', el: d.forge, slot: slotForge }));
+}
+function pageDeck(p, page) {
+  const st = G.stats(g, p), id = carteSel !== null ? p.deck[carteSel] : null, c = id && G.carte(id), max = id?.endsWith('+');
+  page.innerHTML = `<h2>Ton deck · ${p.deck.length} cartes</h2><p class="doux">${p.entraine ? "Tu t'es entraîné aujourd'hui. Reviens après la nuit." : "Une fois par jour, améliore ou retire une carte."}</p>
+    ${c ? `<div class="panneau pile"><p><b>${c.n}</b> : ${G.texte(c, st)}</p>${max ? '' : `<p class="doux">Améliorée : ${G.texte(G.carte(id + '+'), st)}</p>`}<div class="deux"><button class="fort" id="am" ${max || p.entraine ? 'disabled' : ''}>Améliorer</button><button id="ret" ${p.deck.length <= 6 || p.entraine ? 'disabled' : ''}>Retirer</button></div></div>` : ''}
+    <div class="main">${p.deck.map((q, k) => boutonCarte(q, k, carteSel === k)).join('')}</div>`;
+  sur('.c', d => { carteSel = +d.k; dessiner(); });
+  if (c) { $('#am').onclick = () => env({ t: 'entrainer', id, mode: 'ameliorer' }); $('#ret').onclick = () => { carteSel = null; env({ t: 'entrainer', id, mode: 'retirer' }); }; }
+}
+
+function ecranCombat(p) {
+  const c = g.c, u = moi(g), peut = c.aqui === 'j' && !u.fini && u.pv > 0;
+  if (!plateau) { app.innerHTML = '<div id="t"></div><div class="plateau"></div><div id="bas" class="pile"></div>'; plateau = creerPlateau($('.plateau'), toucher); }
+  if (!peut) sel = null;
+  const k = sel !== null ? G.carte(u.main[sel]) : null;
+  const vise = k && k.pa <= u.pa ? G.cibles(c, u, k) : [];
+  plateau(c, { moi: g.moi, vise, pas: peut && !k ? G.atteignables(c, u) : [] });
+  $('#t').innerHTML = `<div class="tete"><span>${esc(p.nom)} ${etats(u)}</span><span class="pts"><b>❤️ ${u.pv}${u.bou ? '+' + u.bou : ''}</b><b>${u.pa} PA</b><b>${u.pm} PM</b></span></div>`;
+  const ko = peut && u.pa >= 3 && c.unites.find(v => v.camp === 'j' && v.pv <= 0 && !v.releve && G.dist(v.pos, u.pos) === 1);
+  const info = u.pv <= 0 ? 'Tu es K.-O. Un allié à côté de toi peut te relever pour 3 PA.' : c.aqui === 'm' ? 'Les monstres agissent…' : u.fini ? "Tour terminé, on attend les autres." :
+    k ? `<b>${k.n}</b> : ${G.texte(k, u.stats)}. ${k.pa > u.pa ? 'Pas assez de PA.' : vise.length ? 'Touche une case jaune.' : 'Aucune cible à portée.'}` : 'Touche une carte pour la jouer, ou une case bleue pour bouger. Les cases rouges seront frappées. 💧 bat 🔥 bat 💨 bat 🪨 bat 💧.';
+  $('#bas').innerHTML = `<div class="info">${info}</div><div class="main">${u.main.map((id, i) => boutonCarte(id, i, sel === i)).join('')}</div>${ko ? `<button class="fort" id="rel">Relever ${esc(ko.nom)} (3 PA)</button>` : ''}
+    <div class="deux"><button id="def" ${k ? '' : 'disabled'}>Défausser</button><button class="fort" id="fin" ${peut ? '' : 'disabled'}>Fin de tour</button></div>${absents()}`;
+  sur('.c', d => { if (!peut) return; sel = sel === +d.k ? null : +d.k; dessiner(); });
+  if (ko) $('#rel').onclick = () => env({ t: 'relever', pos: ko.pos });
+  $('#def').onclick = () => { env({ t: 'defausser', idx: sel, id: k.id }); };
+  $('#fin').onclick = () => env({ t: 'fin' });
+}
+function toucher(i) {
+  const c = g?.c, u = c && moi(g); if (!u) return;
+  if (sel !== null) { const k = G.carte(u.main[sel]); if (k.pa <= u.pa && G.cibles(c, u, k).includes(i)) env({ t: 'carte', idx: sel, id: k.id, pos: i }); else { sel = null; dessiner(); } }
+  else if (c.aqui === 'j' && !u.fini && G.atteignables(c, u).includes(i)) env({ t: 'bouger', pos: i });
+  else { const v = G.uniteEn(c, i); if (v) alerte(`${v.el ? G.ELEMENTS[v.el].i + ' ' : ''}${v.nom} : ${v.pv}/${v.max} PV${G.defense(c, v).esq ? `, esquive ${G.defense(c, v).esq} %` : ''}${G.defense(c, v).res ? `, résistance ${G.defense(c, v).res}` : ''}${v.intents?.length ? `, attaque à ${v.intents[0].deg}` : ''}`); }
+}
+</script>
+</body>
+</html>
