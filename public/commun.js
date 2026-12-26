@@ -11,7 +11,7 @@ export function connecter(code, { ouvert, recu, etat }) {
     ws.onopen = () => { essai = 0; etat?.(true); ouvert?.(); };
     ws.onmessage = e => { const m = JSON.parse(e.data); if (m.t === 'absente') fini = true; recu(m); };
     ws.onclose = () => { if (fini) return; etat?.(false); setTimeout(aller, Math.min(5000, 500 * 2 ** essai++)); };
-  };
+  }; public
   aller();
   document.addEventListener('visibilitychange', () => { if (!document.hidden && ws.readyState > 1 && !fini) { essai = 0; } });
   return m => ws.readyState === 1 && ws.send(JSON.stringify(m));
