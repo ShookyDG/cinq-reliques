@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Les Cinq Reliques</title>
+<link rel="stylesheet" href="/style.css">
+<style>
+body { min-height: 100vh; background: linear-gradient(#1f5a8f 0, #4fa8dc 38%, #ffe3a4 78%, #7fae4f 78.2%, #4f7d3a); overflow-x: hidden; }
+main { min-height: 100vh; max-width: 980px; margin: 0 auto; padding: 5vh 20px 24px; display: grid; grid-template-rows: auto auto 1fr auto; gap: 3vh; grid-template-columns: minmax(0, 1fr); }
+h1 { font-size: clamp(44px, 9.5vw, 96px); line-height: .92; color: #ffd84a; -webkit-text-stroke: clamp(6px, 1.1vw, 13px) #4a2208; paint-order: stroke fill; filter: drop-shadow(0 6px 0 #2b1204); text-align: center; }
+main > p { font-size: 20px; font-weight: 700; max-width: 44ch; margin: 0 auto; text-align: center; color: #0e2636; }
+.choix { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 16px; align-self: start; } .panneau { padding: 20px; display: grid; gap: 14px; align-content: space-between; box-shadow: inset 0 0 0 3px #6b5226, 0 8px 0 #0005; }
+form { display: flex; gap: 8px; } #code { text-transform: uppercase; letter-spacing: .25em; font-weight: 800; }
+.troupe { display: flex; justify-content: center; align-items: end; } .troupe img { width: 11.5%; min-width: 0; margin: 0 -.8%; filter: drop-shadow(0 8px 4px #0005); animation: respire 1.6s infinite alternate ease-in-out; transform-origin: 50% 100%; } .troupe img:nth-child(even) { animation-delay: -.8s; } .troupe img:nth-child(3n) { width: 13.5%; }
+footer { grid-row: 5; text-align: center; font-size: 13px; color: #eaf4d8; } footer a { color: inherit; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Les Cinq Reliques</h1>
+  <p>Réunissez les cinq reliques avant que l'Ombre ne recouvre le monde. L'aventure s'affiche sur le grand écran, chacun joue depuis son téléphone.</p>
+  <div class="choix">
+    <section class="panneau"><div><h2>Grand écran</h2><p class="doux">À ouvrir sur la télé ou l'ordinateur.</p></div><button class="fort" id="creer">Créer une partie</button></section>
+    <section class="panneau"><div><h2>Joueur</h2><p class="doux">Le code est affiché sur le grand écran.</p></div>
+      <form id="f"><input id="code" maxlength="4" placeholder="CODE" aria-label="Code de la partie" autocomplete="off" required pattern="[A-Za-z]{4}"><button class="fort">Rejoindre</button></form></section>
+    <p id="err" role="alert" style="grid-column:1/-1;text-align:center;color:#5a0f0a;font-weight:700"></p>
+  </div>
+  <div class="troupe" id="troupe" aria-hidden="true"></div>
+  <footer>Icônes : <a href="https://game-icons.net">game-icons.net</a> (CC BY 3.0)</footer>
+</main>
+<script type="module">
+import { $, portraitClasse } from '/commun.js';
+import { CLASSES } from '/donnees.js';
+$('#troupe').innerHTML = ['druide', 'artificier', 'mage', 'rodeur', 'ecorche', 'gardien', 'masque', 'horloger', 'invocateur', 'parieur'].filter(c => CLASSES[c]).map(c => portraitClasse(c, '')).join('');
+$('#creer').onclick = async () => {
+  $('#creer').disabled = true;
+  try { const r = await fetch('/api/partie', { method: 'POST' }); if (!r.ok) throw 0; location.href = '/ecran?c=' + (await r.json()).code; }
+  catch { $('#err').textContent = "La partie n'a pas pu être créée. Réessaie dans un instant."; $('#creer').disabled = false; }
+};
+$('#f').onsubmit = e => { e.preventDefault(); location.href = '/jouer?c=' + $('#code').value.toUpperCase(); };
+</script>
+</body>
+</html>

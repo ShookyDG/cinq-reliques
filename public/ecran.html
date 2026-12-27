@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Les Cinq Reliques · Grand écran</title>
+<link rel="stylesheet" href="/style.css">
+<style>
+body { height: 100vh; overflow: hidden; font-size: clamp(14px, 2vh, 24px); }
+#toile, #etiq, #hud, #voile { position: fixed; inset: 0; } #toile { width: 100%; height: 100%; } #etiq { pointer-events: none; overflow: hidden; }
+#voile { pointer-events: none; background: #060d14; opacity: 0; transition: opacity .35s; z-index: 6; } #voile.noir { opacity: 1; }
+#nuit { position: fixed; inset: 0; pointer-events: none; background: linear-gradient(#0a1440, #2a1a5a); opacity: 0; } #nuit.passe { animation: nuit 2.2s; } @keyframes nuit { 35%, 55% { opacity: .82; } }
+#hud { display: grid; grid-template: auto 1fr / 1fr clamp(250px, 26vw, 560px); gap: 1.6vh; padding: 2vh 1.6vw; pointer-events: none; z-index: 5; }
+header { grid-column: 1 / 3; display: flex; align-items: center; gap: 1.6vw; } header:empty { display: none; } header h1 { font-size: 3.9vh; margin-right: auto; color: #fff3d9; -webkit-text-stroke: .8vh #1d1208; paint-order: stroke fill; }
+header h1 small { font-size: .6em; color: #ffd84a; } .puce { background: #12222fe6; border-radius: 99px; padding: .45em 1em; box-shadow: inset 0 0 0 2px #6b5226; font-weight: 700; white-space: nowrap; }
+.rel { font-size: 1.35em; letter-spacing: .12em; } .rel span { filter: grayscale(1); opacity: .35; } .rel .ok { filter: drop-shadow(0 0 6px #ffd84a); opacity: 1; }
+.menace { display: flex; align-items: center; gap: .6em; } .menace div { display: flex; gap: 3px; } .menace i { width: 1.1vh; height: 2.1vh; border-radius: 3px; background: #0a151c; } .menace i.p { background: linear-gradient(#e08aff, #7a2ac0); box-shadow: 0 0 6px #b45aff; }
+.cote { grid-area: 2 / 2; display: flex; flex-direction: column; gap: 1.1vh; min-height: 0; } .cote .panneau { background: #142735e8; } .cote h2 { font-size: 1.5em; -webkit-text-stroke: .5vh #1d1208; paint-order: stroke fill; }
+.j { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: .1em .6em; align-items: center; padding: .4em .8em .5em .4em; } .j .por { width: 3em; height: 3em; grid-row: span 2; } .j .barre { grid-column: 2 / 4; } .j .large { grid-column: 2 / 4; } .j b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .j.pret { box-shadow: inset 0 0 0 2px var(--vie); }
+.off { opacity: .45; }
+.journal { flex: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; } .journal p { padding: .1em 0; text-wrap: wrap; } .journal p:last-child { font-weight: 700; } .journal p:not(:last-child) { color: var(--doux); }
+.salon { grid-area: 1 / 1 / 3 / 3; align-self: center; justify-self: start; width: 44vw; padding: 3.4vh 2.6vw; display: grid; grid-template-columns: auto 1fr; gap: 1vh 2vw; align-items: center; background: #142735f2; box-shadow: inset 0 0 0 4px #6b5226, 0 1vh 0 #0005; } .salon h1 { grid-column: 1 / 3; font-size: 6.4vh; color: #ffd84a; } .qr { background: #fff; padding: 1.6vh; border-radius: 16px; width: 31vh; } .qr svg { display: block; width: 100%; height: auto; } .gros { font-family: Titre, sans-serif; font-size: 10vh; font-weight: 800; letter-spacing: .1em; line-height: 1.15; color: #ffd84a; } .liste { grid-column: 1 / 3; display: grid; grid-template-columns: 1fr 1fr; gap: 1vh; }
+.fin { justify-content: center; } .fin h1 { font-size: 5.6vh; color: #ffd84a; -webkit-text-stroke: .9vh #3a1c05; paint-order: stroke fill; } .fin .panneau { padding: .7em 1em; } .fin .panneau .por { width: 2.4em; height: 2.4em; }
+/* étiquettes accrochées à la scène */
+#etiq > * { position: absolute; left: 0; top: 0; will-change: transform; }
+.eti { align-items: start; display: grid; justify-items: center; width: 0; } .eti > div { transform: translateY(-100%); white-space: nowrap; }
+.eti { font-size: 1.75vh; font-weight: 800; } .eti > div { grid-area: 1 / 1; }
+.vie { position: relative; width: 7.6vh; height: 1.9vh; border-radius: .6vh; background: #0a151c; box-shadow: 0 0 0 .25vh #0a151c; } .vie > i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: .5vh; background: linear-gradient(#9fe66a, #4a9f34); transition: width .4s; } .eti.m .vie > i { background: linear-gradient(#ff8f74, #cf3029); } .vie b { position: absolute; inset: 0; text-align: center; line-height: 1.9vh; text-shadow: 0 1px 2px #000, 0 0 2px #000; } .vie em { font-style: normal; color: #9fe4ff; } .vie .el { position: absolute; left: -1.7vh; top: -.5vh; font-size: 2.1vh; background: #0a151c; border-radius: 50%; padding: .3vh; line-height: 1; }
+.eti.boss .vie { width: 17vh; height: 2.4vh; } .eti.boss .vie b { line-height: 2.4vh; }
+.eti .buts { margin-top: -4.6vh; display: flex; gap: .4vh; } .eti .etats { margin-top: -2.3vh; font-size: 1.9vh; text-shadow: 0 1px 2px #000; } .vis { font-style: normal; display: flex; align-items: center; background: #7c1f1ae6; color: #fff; border-radius: 99px; padding: 0 .9vh 0 .3vh; font-size: 1.9vh; box-shadow: 0 0 0 .2vh #ffb0a0; } .vis img { width: 2.8vh; height: 2.8vh; object-fit: contain; } .vis.z { background: #c22a1a; padding-left: .7vh; animation: danger 1s infinite alternate; }
+.niveau { font-size: 1.7vh; background: #0a151c; color: #fff; border-radius: 99px; min-width: 2.5vh; padding: 0 .6vh; line-height: 2.5vh; text-align: center; box-shadow: 0 0 0 .2vh #fff3d9; margin: -1.2vh; } .niveau.elite { background: #6a1fa8; } .niveau.fort { background: #b3261e; } .niveau.bombe { background: #ffb03a; color: #2b1204; }
+.flot { font-family: Titre, sans-serif; font-weight: 800; font-size: 3.6vh; width: 0; display: flex; justify-content: center; white-space: nowrap; } #etiq .flot { color: #fff; -webkit-text-stroke: .7vh #1a1014; paint-order: stroke fill; animation: flot 1.25s cubic-bezier(.2, 1.4, .5, 1) forwards; z-index: 900; } #etiq .flot.deg { color: #ff8060; } #etiq .flot.soin { color: #b4ff80; } #etiq .flot.bou { color: #a4e0ff; font-size: 3vh; } #etiq .flot.gros { font-size: 6vh; color: #ffb03a; } #etiq .flot.fort { font-size: 4vh; color: #ffe04a; }
+@keyframes flot { 0% { scale: .2; opacity: 0; } 18% { scale: 1.3; opacity: 1; margin-top: -2vh; } 32% { scale: 1; } 72% { opacity: 1; } 100% { opacity: 0; margin-top: -9vh; } }
+#banniere { position: fixed; left: 0; right: 26vw; top: 38vh; text-align: center; font-family: Titre, sans-serif; font-weight: 800; font-size: 8.5vh; color: #ffd84a; -webkit-text-stroke: 1.4vh #2b1204; paint-order: stroke fill; pointer-events: none; z-index: 7; } #banniere span { display: inline-block; animation: ban 1.7s cubic-bezier(.2, 1.3, .4, 1) forwards; } #banniere.m { color: #ff6a55; } #banniere small { display: block; font-size: .42em; color: #fff3d9; -webkit-text-stroke-width: .8vh; } @keyframes ban { 0% { transform: scale(2.6) rotate(-5deg); opacity: 0; } 16% { transform: none; opacity: 1; } 74% { opacity: 1; transform: scale(1.03); } 100% { opacity: 0; transform: translateY(-6vh); } }
+#outils { position: fixed; left: 1.6vw; bottom: 2vh; display: flex; gap: .5em; z-index: 8; opacity: .35; transition: opacity .2s; } #outils:hover, #outils:focus-within { opacity: 1; } #outils button { min-height: 0; width: 2.6em; height: 2.6em; padding: 0; } #outils button.non { filter: grayscale(1) brightness(.6); }
+#activer { position: fixed; left: 50%; bottom: 4vh; transform: translateX(-50%); z-index: 9; font-size: 1.3em; }
+.plat { grid-area: 2 / 1; min-height: 0; display: grid; place-items: center start; } .plat .plateau { height: 100%; width: auto; } .plat .monde { width: 100%; height: 100%; }
+.centre { grid-column: 1 / 3; place-self: center; text-align: center; display: grid; gap: 2vh; }
+</style>
+</head>
+<body>
+<canvas id="toile"></canvas><div id="nuit"></div><div id="etiq"></div>
+<div id="hud"><header id="tete"></header></div>
+<div id="banniere"></div><div id="voile" class="noir"></div>
+<button id="activer" class="fort" hidden>Activer le son</button><div id="outils"></div>
+<script type="module">
+import * as G from '/game.js';
+import { $, esc, codeURL, connecter, creerPlateau, dessinerMonde, etats, titreCombat, points, texteButin, icone, portrait, portraitClasse } from '/commun.js';
+import { sfx, surveiller, pret, reveiller, jouerMusique, relancer, regler, reglages } from '/son.js';
+import qrcode from '/qrcode.mjs';
+const code = codeURL(), lien = `${location.origin}/jouer?c=${code}`, hud = $('#hud');
+let g = null, vu = null, scene = null, plateau = null, attente = 0, corps = null, clePhase = '';
+// La 3D est facultative : sans WebGL, on garde une vue à plat.
+try { const { Scene } = await import('/scene.js'); scene = new Scene($('#toile'), $('#etiq')); scene.etats = etats; } catch (e) { console.warn('Vue à plat :', e); $('#toile').hidden = true; }
+setTimeout(() => $('#voile').classList.remove('noir'), 250);
+
+const joueurs = (f, cl = () => '') => g.joueurs.map((p, k) => `<div class="panneau j ${p.on === false ? 'off' : ''} ${cl(p, k)}">${portraitClasse(p.cls)}${f(p, k)}</div>`).join('');
+const journal = n => `<div class="journal panneau">${g.log.slice(-n).map(l => `<p>${esc(l)}</p>`).join('')}</div>`;
+function bandeau(t, sous = '', m = false) { const b = $('#banniere'); b.className = m ? 'm' : ''; b.innerHTML = `<span>${esc(t)}${sous ? `<small>${esc(sous)}</small>` : ''}</span>`; clearTimeout(bandeau.t); bandeau.t = setTimeout(() => { b.innerHTML = ''; }, 1700); }
+function tete() {
+  if (g.phase === 'salon') { $('#tete').innerHTML = ''; return; } const m = G.menace(g);
+  $('#tete').innerHTML = `<h1>${g.phase === 'combat' ? `${esc(titreCombat(g.c))} <small>niveau ${g.c.niv}</small>` : 'Jour ' + g.jour}</h1><div class="puce rel">${G.REGIONS.map((r, k) => `<span class="${g.reliques.includes(k) ? 'ok' : ''}">${r.i}</span>`).join('')}</div>${g.phase === 'carte' ? `<div class="puce">👣 ${g.pas} pas</div>` : ''}<div class="puce menace">Menace <div>${Array.from({ length: G.MENACE_MAX }, (_, i) => `<i class="${i < m ? 'p' : ''}"></i>`).join('')}</div></div><div class="puce">${code}${$('#toile').dataset.coupe ? ' · reconnexion…' : ''}</div>`;
+}
+function poser(html, cl = 'cote') { if (!corps?.isConnected || corps.dataset.cl !== cl) { hud.querySelectorAll('.corps, .plat').forEach(e => e.remove()); corps = document.createElement('div'); corps.dataset.cl = cl; corps.className = 'corps ' + cl; hud.append(corps); } corps.innerHTML = html; }
+function plat() { let p = $('.plat'); if (!p) { p = document.createElement('div'); p.className = 'plat'; hud.insertBefore(p, corps); } return p; }
+
+function musique() { const p = g.phase; if (p === 'combat') return jouerMusique(g.c.type === 'final' ? 'final' : g.c.type === 'boss' ? 'boss' : 'combat', g.c.type === 'final' ? 5 : g.c.region); if (p === 'carte') { const r = g.monde[g.pos].r; return jouerMusique('monde', r === 5 ? 0 : r); } if (p === 'salon') return jouerMusique('salon'); return jouerMusique(p === 'perdu' ? null : 'salon'); }
+function sons(a) { // ce qui a changé depuis le dernier état
+  if (!a || a.phase !== 'carte' || g.phase !== 'carte') return;
+  if (g.jour > a.jour) { const n = $('#nuit'); n.classList.remove('passe'); void n.offsetWidth; n.classList.add('passe'); sfx('nuit'); if (G.menace(g) > G.menace(a)) { setTimeout(() => { sfx('menace'); bandeau('La menace monte', `${G.menace(g)} sur ${G.MENACE_MAX}`, true); }, 1300); } else setTimeout(() => bandeau('Jour ' + g.jour), 1200); }
+  const t = g.monde[g.pos], u = a.monde[g.pos]; if (t.pris && u.pris && t.pris.length > u.pris.length) { sfx({ coffre: 'coffre', autel: 'autel' }[t.o] || 'or'); if (scene?.mode === 'monde') { const p = scene.la(g.pos).setY(0.5); scene.gerbe(p, t.o === 'autel' ? t.el : 'or', 40, 1.3); scene.anneau(p, '#ffd84a', 0.9, 0.7); } }
+  else if (g.log.at(-1) !== a.log.at(-1) && /forge|améliore/.test(g.log.at(-1))) sfx('forge');
+}
+function dessiner() {
+  const a = vu, entree = !a || a.phase !== g.phase; vu = g; tete(); musique(); sons(a);
+  if (g.phase === 'salon') {
+    const q = qrcode(0, 'M'); q.addData(lien); q.make();
+    poser(`<h1>Les Cinq Reliques</h1><div class="qr">${q.createSvgTag({ scalable: true, margin: 0 })}</div><div><p>Scannez avec vos téléphones, ou allez sur <b>${esc(location.host)}</b> et entrez</p><div class="gros">${code}</div></div><div class="liste">${joueurs(p => `<b class="large">${esc(p.nom)}</b><span class="doux">${G.CLASSES[p.cls].nom}</span>`) || '<p class="doux">En attente des joueurs (1 à 4)…</p>'}</div>`, 'salon panneau');
+    scene?.afficherSalon(g);
+  } else if (g.phase === 'combat') {
+    const c = g.c, cle = c.tour + c.aqui;
+    poser(`<h2>${c.aqui === 'j' ? `Tour ${c.tour} · à vous` : 'Les monstres agissent'}</h2>` + joueurs((p, k) => { const u = c.unites.find(x => x.camp === 'j' && x.j === k); return `<b>${esc(p.nom)}</b><span>${u.pv <= 0 ? 'K.-O.' : u.fini ? '✅ prêt' : `${u.pa} PA · ${u.pm} PM`}</span><div class="barre"><i style="width:${100 * u.pv / u.max}%"></i></div>`; }, (p, k) => c.aqui === 'j' && c.unites.find(x => x.j === k)?.fini ? 'pret' : '') + `<div class="panneau" style="text-align:center">💧 bat 🔥 bat 💨 bat 🪨 bat 💧</div>` + journal(9));
+    if (scene) scene.afficherCombat(c); else { const p = plat(); if (!p.querySelector('.plateau')) { p.innerHTML = '<div class="plateau"></div>'; plateau = creerPlateau(p.firstChild); } plateau(c); }
+    if (entree) { const boss = c.type !== 'combat'; bandeau(boss ? c.unites.find(u => u.boss)?.nom || 'Boss' : c.elite ? "Groupe d'élite !" : 'Combat !', boss ? (c.type === 'final' ? 'Le combat final' : 'Gardien de la ' + G.REGIONS[c.region].relique) : G.REGIONS[c.region].n, boss); sfx(boss ? 'boss' : 'monstres'); }
+    else if (clePhase !== cle) { if (c.aqui === 'j') { const d = scene ? Math.max(0, scene.libre - scene.t) * 1000 : 0; setTimeout(() => { if (g.c?.tour === c.tour) { bandeau('À vous de jouer', `Tour ${c.tour}`); sfx('tour'); } }, d + 250); } else { bandeau('Aux monstres', '', true); sfx('monstres'); } }
+    clePhase = cle;
+  } else if (g.phase === 'carte') {
+    poser(`<h2>${g.reliques.length === 5 ? 'Rentrez en ville affronter l\'Ombre' : 'Explorez le monde'}</h2>${joueurs(p => `<b>${esc(p.nom)}</b><span>${p.pts ? `⬆️ ${p.pts}` : ''}</span><span class="doux large">${points(G.elements(p).e)}</span>`)}${g.reliques.length ? '' : '<div class="panneau">🌾 Commencez par la Prairie des Vents, au nord-ouest : c\'est la région la plus facile.</div>'}${journal(9)}`);
+    if (scene) scene.afficherMonde(g); else { const p = plat(); p.innerHTML = '<div class="monde"></div>'; dessinerMonde(p.firstChild, g); }
+  } else if (g.phase === 'butin') {
+    const r = g.butin.relique;
+    poser(`<h1>${r !== null ? G.REGIONS[r].relique + ' !' : 'Victoire !'}</h1>${r !== null ? `<div class="panneau">Tout le groupe gagne <b>${G.REGIONS[r].bt}</b></div>` : ''}<div class="panneau">+${g.butin.pts} point${g.butin.pts > 1 ? 's' : ''} d'élément pour chacun</div>${g.joueurs.map(p => `<div class="panneau">${portraitClasse(p.cls)} <b>${esc(p.nom)}</b> ${p.choix ? '' : '✅'}<br>${texteButin(p.butin)}</div>`).join('')}<div class="panneau doux">Choisissez votre carte sur le téléphone</div>`, 'cote fin');
+    if (entree) { if (scene?.mode === 'combat') scene.fete(r); else sfx(r !== null ? 'relique' : 'victoire'); }
+  } else {
+    const ok = g.phase === 'gagne';
+    poser(`<h1>${ok ? "L'Ombre est vaincue !" : "L'Ombre a tout recouvert"}</h1><div class="panneau">${g.jour} jours de voyage, ${g.reliques.length} reliques, ${g.defaites} défaite${g.defaites > 1 ? 's' : ''}</div>${ok ? '' : `<div class="panneau">La menace a atteint ${G.MENACE_MAX}. Elle monte avec les jours, les reliques et surtout les défaites.</div>`}${ok ? joueurs(p => `<b class="large">${esc(p.nom)}</b><span class="doux large">${G.CLASSES[p.cls].nom}, sauveur du monde</span>`) : ''}<div class="panneau doux">Relancez une partie depuis un téléphone</div>`, 'cote fin');
+    if (ok) { if (entree) { if (scene?.mode === 'combat') { scene.fete(4); const f = () => { if (g.phase === 'gagne') { scene.confettis({ x: Math.random() * 6 - 3, z: Math.random() * 3 }, 50); setTimeout(f, 1600); } }; setTimeout(f, 2000); } else sfx('relique'); } } else { scene?.afficherSalon(g, true); if (entree) sfx('defaite'); }
+  }
+}
+// Fin de combat : on montre le dernier coup avant de changer d'écran, avec un fondu si le décor change.
+function recevoir(n) {
+  const avant = vu; g = n; if (attente) return;
+  const suite = (ms, f) => { attente = setTimeout(() => { attente = 0; f(); }, ms); };
+  if (avant?.phase === 'combat' && g.phase !== 'combat' && scene?.mode === 'combat' && g.adieu) { const d = scene.adieu(g.adieu) * 1000; if (g.adieu.gagne) return suite(d, dessiner); return suite(d, () => { bandeau('Groupe vaincu', 'Repli en ville', true); sfx('defaite'); suite(1500, fondu); }); }
+  if (avant && scene && avant.phase !== g.phase && !(avant.phase === 'combat')) return fondu();
+  dessiner();
+}
+function fondu() { $('#voile').classList.add('noir'); attente = setTimeout(() => { attente = 0; dessiner(); setTimeout(() => $('#voile').classList.remove('noir'), 120); }, 380); }
+
+connecter(code, {
+  etat: o => { $('#toile').dataset.coupe = o ? '' : '1'; if (g) tete(); },
+  recu: m => { if (m.t === 'etat') recevoir(m.g); else if (m.t === 'absente') poser('<h1>Cette partie n\'existe plus</h1><a href="/" style="color:var(--feu)">Créer une partie</a>', 'centre'); },
+});
+// Réglages
+const outils = $('#outils'), OUT = [['son', 'sound-on', 'Bruitages', 0.8], ['musique', 'musical-notes', 'Musique', 0.5]];
+function peindre() { const r = reglages(); outils.innerHTML = OUT.map(([k, i, t]) => `<button data-k="${k}" class="${r[k] ? '' : 'non'}" aria-label="${t}" title="${t}">${icone(i)}</button>`).join('') + `<button data-k="plein" aria-label="Plein écran" title="Plein écran">${icone('expand')}</button>`; outils.querySelectorAll('button').forEach(b => { b.onclick = () => { const o = OUT.find(q => q[0] === b.dataset.k); if (o) regler(o[0], reglages()[o[0]] ? 0 : o[3]); else document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.().catch(() => {}); peindre(); sfx('clic'); }; }); }
+peindre(); surveiller(() => { $('#activer').hidden = pret(); if (pret()) relancer(); }); $('#activer').onclick = () => { reveiller(); $('#activer').hidden = true; };
+navigator.wakeLock?.request('screen').catch(() => {});
+window.jeu = { get scene() { return scene; } };
+</script>
+</body>
+</html>
