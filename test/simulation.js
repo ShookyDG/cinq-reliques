@@ -35,7 +35,8 @@ function tourRobot(g, k) {
     });
     if (best) { ok(G.agir(g, k, { t: 'carte', idx: best.idx, id: u.main[best.idx], pos: best.pos })); continue; }
     const danger = new Set(c.unites.flatMap(m => m.camp === 'm' ? m.intents.flatMap(i => i.cases || []) : []));
-    const prox = p => Math.min(...c.unites.filter(m => m.camp === 'm').map(m => G.dist(m.pos, p))) + (danger.has(p) ? 5 : 0);
+    const feu = p => ({ lave: 6, feu: 6, ronces: 3, sable: 1, rune: -1 }[c.sol[p]?.t] || 0);
+    const prox = p => feu(p) + Math.min(...c.unites.filter(m => m.camp === 'm').map(m => G.dist(m.pos, p))) + (danger.has(p) ? 5 : 0);
     const pos = [...G.atteignables(c, u)].sort((a, b) => prox(a) - prox(b))[0];
     if (pos !== undefined && prox(pos) < prox(u.pos)) { ok(G.agir(g, k, { t: 'bouger', pos })); continue; }
     break;
@@ -50,6 +51,7 @@ function preparer(g, k) {
   if (!p.entraine) { const id = p.deck.find(q => !q.endsWith('+')); if (id) ok(G.agir(g, k, { t: 'entrainer', id })); }
   const s = G.surPlace(g, k);
   if (s?.libre && ['gisement', 'coffre', 'autel'].includes(s.t)) ok(G.agir(g, k, { t: 'prendre' }));
+  if (s?.t === 'evenement') return;
   const val = o => o ? o.r * 3 + (o.el === el || o.el === 'feu' ? 1 : 0) : -1;
   for (const o of [...p.sac]) if (val(o) > val(p.equip[o.slot])) ok(G.agir(g, k, { t: 'equiper', id: o.id })); 
   for (const o of [...p.sac]) ok(G.agir(g, k, { t: 'recycler', id: o.id }));
@@ -62,19 +64,28 @@ function preparer(g, k) {
     }
   }
 }
+const COMBATS = Number(process.env.COMBATS) || 2; // combats gagnés dans une région avant de tenter son donjon
 function explorer(g) {
+  if (g.phase === 'evenement') {
+    if (g.ev.res) return ok(G.agir(g, 0, { t: 'suite', id: g.ev.id }));
+    const ch = G.choixEvenement(g), l = ch.map((c, i) => i).filter(i => !ch[i].si || ch[i].si(g)); let n = l[Math.floor(Math.random() * l.length)];
+    if (g.ev.id === 'couloir') { const pv = g.donjon.pv.reduce((a, b) => a + b, 0) / g.joueurs.reduce((a, p) => a + G.stats(g, p).pv, 0); n = pv < 0.75 ? 0 : 1 + Math.floor(Math.random() * 2); }
+    return g.joueurs.forEach((p, k) => p.vote === null && !g.ev.res && ok(G.agir(g, k, { t: 'vote', id: g.ev.id, n })));
+  }
   g.joueurs.forEach((_, k) => preparer(g, k));
   const r = [0, 1, 2, 3, 4].find(i => !g.reliques.includes(i)), m = g.monde;
   const s = G.surPlace(g, 0);
+  if (s?.t === 'evenement') return ok(G.agir(g, 0, { t: 'evenement' }));
   if (s?.t === 'final') return ok(G.agir(g, 0, { t: 'final' }));
-  if (s?.t === 'donjon' && s.libre && g.monde[g.pos].r === r && g.combatsRegion >= 2) { g.combatsRegion = 0; return ok(G.agir(g, 0, { t: 'donjon' })); }
+  if (s?.t === 'donjon' && s.libre && g.monde[g.pos].r === r && g.combatsRegion >= COMBATS) { g.combatsRegion = 0; return ok(G.agir(g, 0, { t: 'donjon' })); }
   // Coût de chaque destination : le plus petit l'emporte.
   const cout = (i, n) => {
     const t = m[i];
     if (r === undefined) return i === G.VILLE ? n : null;
     if (['coffre', 'autel'].includes(t.o) && !t.pris.length && n <= 3) return n - 10;
+    if (t.o === 'evenement' && n <= 3) return n - 8;
     if (t.o === 'gisement' && !t.pris.length && n <= 1) return n - 5;
-    const assez = (g.combatsRegion || 0) >= 2;
+    const assez = (g.combatsRegion || 0) >= COMBATS;
     if (t.r === r && (assez ? t.o === 'donjon' : t.o === 'monstre')) return n;
     const [x, y] = [i % G.L, Math.floor(i / G.L)], c = G.REGIONS[r].centre;
     const flou = [i % G.L ? i - 1 : -1, i % G.L < G.L - 1 ? i + 1 : -1, i - G.L, i + G.L].some(q => m[q] && !m[q].vu);
@@ -101,15 +112,15 @@ function verifier(g) {
   if (g.c.unites.some(u => u.pv < 0 || u.pv > u.max || g.c.murs.includes(u.pos))) throw new Error('Unité invalide');
 }
 const melange = a => a.map(v => [Math.random(), v]).sort((x, y) => x[0] - y[0]).map(x => x[1]);
-function partie(n, equipe) {
-  const g = G.nouvellePartie(), cl = equipe || melange(Object.keys(G.CLASSES));
+function partie(n, equipe, diff = 'normal') {
+  const g = G.nouvellePartie(); g.diff = diff; const cl = equipe || melange(Object.keys(G.CLASSES));
   for (let k = 0; k < n; k++) g.joueurs.push(G.nouveauJoueur('x', 'J' + k, cl[k]));
   G.agir(g, 0, { t: 'commencer' });
-  let tours = 0, combats = 0;
-  for (let garde = 0; garde < 5000; garde++) {
-    if (g.phase === 'gagne' || g.phase === 'perdu') return { g, tours, combats };
-    if (g.phase === 'carte') {
-      explorer(g); if (g.phase === 'combat') combats++;
+  let tours = 0, combats = 0, donjons = 0;
+  for (let garde = 0; garde < 12000; garde++) {
+    if (g.phase === 'gagne' || g.phase === 'perdu') return { g, tours, combats, donjons };
+    if (g.phase === 'carte' || g.phase === 'evenement') {
+      const dj = g.donjon; explorer(g); if (g.phase === 'combat') combats++; if (!dj && g.donjon) donjons++;
     } else if (g.phase === 'combat') {
       if (g.c.aqui === 'm') G.etapeMonstre(g);
       else { tours++; g.joueurs.forEach((_, k) => tourRobot(g, k)); }
@@ -119,13 +130,14 @@ function partie(n, equipe) {
   throw new Error('Partie bloquée en phase ' + g.phase + ' ' + JSON.stringify(g.c && { tour: g.c.tour, aqui: g.c.aqui, u: g.c.unites.map(u => [u.id, u.cls, u.pos, u.pv, u.fini]) }) + g.log.slice(-6).join(' | '));
 }
 const N = Number(process.argv[2]) || 200;
+const DIFF = process.env.DIFF || "normal";
 for (const n of [1, 2, 3, 4]) {
-  let v = 0, t = 0, c = 0, d = 0, r = 0, j = 0, o = 0;
+  let v = 0, t = 0, c = 0, d = 0, r = 0, j = 0, o = 0, dj = 0;
   for (let i = 0; i < N; i++) {
-    const x = partie(n); v += x.g.phase === 'gagne'; t += x.tours; c += x.combats; d += x.g.defaites; r += x.g.reliques.length; j += x.g.jour;
+    const x = partie(n, null, DIFF); v += x.g.phase === 'gagne'; t += x.tours; c += x.combats; d += x.g.defaites; r += x.g.reliques.length; j += x.g.jour; dj += x.donjons;
     o += x.g.joueurs.flatMap(p => Object.values(p.equip)).filter(q => q.r === 2).length / n;
   }
-  console.log(`${n} joueur(s) : ${Math.round(100 * v / N)} % de victoires, ${(j / N).toFixed(1)} jours, ${(c / N).toFixed(1)} combats, ${(t / c).toFixed(1)} tours par combat, ${(d / N).toFixed(1)} défaites, ${(r / N).toFixed(1)} reliques, ${(o / N).toFixed(1)} objets épiques par joueur`);
+  console.log(`${n} joueur(s) : ${Math.round(100 * v / N)} % de victoires, ${(j / N).toFixed(1)} jours, ${(c / N).toFixed(1)} combats, ${(t / c).toFixed(1)} tours par combat, ${(d / N).toFixed(1)} défaites, ${(r / N).toFixed(1)} reliques, ${Math.round(100 * r / dj)} % des donjons réussis, ${(o / N).toFixed(1)} objets épiques par joueur`);
 }
 // Chaque classe, seule puis avec deux autres tirées au hasard.
 if (process.argv[3] !== 'court') for (const cls of Object.keys(G.CLASSES)) {

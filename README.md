@@ -26,7 +26,8 @@ Ouvre http://localhost:8787. Pour que les téléphones du même wifi puissent re
 
 | Fichier | Contenu |
 | --- | --- |
-| `public/donnees.js` | Les données : classes, cartes, éléments, objets, régions, butin et difficulté (`REGLAGES`) |
+| `public/donnees.js` | Les données : classes, cartes, éléments, objets, monstres, terrains, boss et leurs phases, butin et difficulté (`REGLAGES`, `DIFFICULTES`) |
+| `public/evenements.js` | Les rencontres de la carte et les choix dans les donjons |
 | `public/monde.js` | La carte du monde et le brouillard |
 | `public/game.js` | Les règles et le déroulement des combats |
 | `public/ecran.html`, `public/jouer.html` | Le grand écran et le téléphone |
@@ -49,3 +50,5 @@ Le QR code est généré par `qrcode-generator` de Kazuhiko Arase (licence MIT, 
 Si tu changes la structure d'une partie sauvegardée, augmente `VERSION` dans `public/game.js` : les parties en cours sont alors abandonnées proprement.
 
 Pour ajouter une classe, copie une ligne de `CLASSES` dans `public/donnees.js` et donne-lui 10 cartes. Elle peut réutiliser tous les effets existants. Une mécanique vraiment nouvelle se code dans `bonusClasse`, `jouerCarte` ou `nouveauTour` de `public/game.js`.
+
+Pour ajouter une rencontre, copie un bloc de `public/evenements.js`. Pour ajouter un monstre, ajoute-le à la liste `m` de sa région dans `public/donnees.js` avec un rôle de `ROLES`, puis son modèle 3D dans `public/modeles.js` et son émoji dans `public/portraits.js`.

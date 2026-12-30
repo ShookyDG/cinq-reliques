@@ -52,18 +52,20 @@ export function creerPlateau(el, clic) {
       setTimeout(() => passager('onde', f.pos, 500, C).style.setProperty('--r', f.z ? 1.7 + f.z * 1.9 : 1.6), loin ? 220 : 90);
     } else if (f.k === 'boum') { passager('onde', f.pos, 600, '#ffb03a').style.setProperty('--r', 3.6); el.classList.remove('secoue'); void el.offsetWidth; el.classList.add('secoue'); }
     else if (['invoc', 'bond', 'piege'].includes(f.k)) passager('onde', f.pos, 500, f.k === 'invoc' ? '#8fff7a' : f.k === 'bond' ? '#c08aff' : '#ffcf7a');
+    else if (f.k === 'phase') { passager('onde', f.pos, 700, '#ff5a4a').style.setProperty('--r', 9); el.classList.remove('secoue'); void el.offsetWidth; el.classList.add('secoue'); return; }
+    else if (f.k === 'arc') passager('onde', f.pos, 400, '#c8f0ff');
     if (!f.t || f.t === '💢') return;
     const e = passager('fx ' + f.k, f.pos, 1250); e.textContent = f.t; e.style.top = (f.pos >> 3) * 12.5 + 2 - 5 * rang + '%';
     if (f.k === 'deg') { const u = c.unites.find(x => x.pos === f.pos); if (u) anime(u.id, 'touche'); }
   };
   return (c, { pas = [], vise = [], moi = -1 } = {}) => {
-    const cle = c.murs.join() + c.type + c.region;
+    const cle = c.uid; el.classList.toggle('donjon', c.donjon !== null);
     if (cle !== combat) { combat = cle; vu = null; unites.forEach(e => e.remove()); unites.clear(); }
     el.style.setProperty('--sol', SOLS[c.type === 'final' ? 5 : c.region]);
     const zone = new Set(c.unites.flatMap(u => (u.intents || []).flatMap(i => i.cases || [])));
     cases.forEach((d, i) => {
       const b = c.bombes.find(q => q.pos === i), piege = !b && c.pieges.some(p => p.pos === i);
-      const cl = 'case' + ((i + (i >> 3)) % 2 ? ' b' : '') + (c.murs.includes(i) ? ' mur' : '') + (zone.has(i) ? ' zone' : '') + (pas.includes(i) ? ' pas' : '') + (vise.includes(i) ? ' vise' : '') + (b ? ' bombe' : piege ? ' piegee' : ''); if (d.className !== cl) d.className = cl;
+      const cl = 'case' + ((i + (i >> 3)) % 2 ? ' b' : '') + (c.murs.includes(i) ? ' mur' : '') + (c.sol[i] ? ' sol s-' + c.sol[i].t : '') + (zone.has(i) ? ' zone' : '') + (pas.includes(i) ? ' pas' : '') + (vise.includes(i) ? ' vise' : '') + (b ? ' bombe' : piege ? ' piegee' : ''); if (d.className !== cl) d.className = cl;
       const h = b ? `<b>${b.deg}</b>` : ''; if (d.dataset.h !== h) { d.dataset.h = h; d.innerHTML = h; }
     });
     for (const [id, e] of unites) if (!c.unites.some(u => u.id === id)) { e.style.opacity = 0; passager('onde', e.pos, 500, '#e0c8ff'); setTimeout(() => e.remove(), 300); unites.delete(id); }
@@ -71,10 +73,10 @@ export function creerPlateau(el, clic) {
       let e = unites.get(u.id);
       if (!e) { e = document.createElement('div'); e.innerHTML = portrait(u.icone, 'corps') + '<div class="plus"></div>'; el.append(e); unites.set(u.id, e); }
       const garde = ['touche', 'frappe'].filter(k => e.classList.contains(k)).join(' ');
-      e.className = `unite ${u.camp}${u.inv ? ' inv' : ''}${u.pos < 8 ? ' haut' : ''}${u.bonus?.invisible ? ' cache' : ''}${u.pv <= 0 ? ' ko' : ''}${u.camp === 'j' && u.j === moi ? ' moi' : ''} ${garde}`;
+      e.className = `unite ${u.camp}${u.inv ? ' inv' : ''}${u.boss ? ' boss' : ''}${u.pos < 8 ? ' haut' : ''}${u.bonus?.invisible ? ' cache' : ''}${u.pv <= 0 ? ' ko' : ''}${u.camp === 'j' && u.j === moi ? ' moi' : ''} ${garde}`;
       place(e, u.pos); e.pos = u.pos; e.style.zIndex = 10 + (u.pos >> 3);
-      const but = (u.intents || []).map(i => i.k === 'zone' ? '💢' : portrait(c.unites.find(v => v.id === i.t)?.icone)).join('');
-      const h = `${u.el ? `<span class="elt">${G.ELEMENTS[u.el]?.i || ''}</span>` : ''}${but ? `<b class="but">${but}</b>` : ''}<span class="etat">${etats(u)}</span><b class="pv"><i style="width:${100 * u.pv / u.max}%"></i><span>${u.pv <= 0 ? 'K.-O.' : u.pv}${u.bou ? `<em>+${u.bou}</em>` : ''}</span></b>`;
+      const but = (u.intents || []).map(i => (INTENT[i.k] || '') + (i.t ? portrait(c.unites.find(v => v.id === i.t)?.icone) : '')).join('');
+      const h = `${u.camp === 'n' ? '' : u.el ? `<span class="elt">${G.ELEMENTS[u.el]?.i || ''}</span>` : ''}${but ? `<b class="but">${but}</b>` : ''}<span class="etat">${etats(u)}</span>${u.camp === 'n' ? '' : `<b class="pv"><i style="width:${100 * u.pv / u.max}%"></i><span>${u.pv <= 0 ? 'K.-O.' : u.pv}${u.bou ? `<em>+${u.bou}</em>` : ''}</span></b>`}`;
       if (e.h !== h) { e.h = h; e.lastChild.innerHTML = h; }
     }
     const dernier = c.fx.at(-1)?.id || 0, rang = {};
@@ -83,11 +85,15 @@ export function creerPlateau(el, clic) {
   };
 }
 export const etats = u => (u.chef ? '👑' : '') + (u.st.mouille ? '💧' : '') + (u.st.poison ? '☠️' + u.st.poison : '') + (u.st.racine ? '🪢' : '') + (u.st.ralenti ? '🐌' + u.st.ralenti : '') + (u.st.retard ? '⏰' + u.st.retard.deg : '') + (u.st.marque ? '🎯' : '') + (u.masque ? G.MASQUES[u.masque].i : '') + (u.bonus?.garde ? '🫀' : '') + (u.bonus?.epines ? '🦔' : '') + (u.bonus?.crit ? '🍀' : '') + (u.bonus?.force ? '⚔️' : '') + (u.bonus?.esq ? '🌫️' : '') + (u.bonus?.res ? '🗿' : '');
-export const titreCombat = c => c.type === 'final' ? 'Combat final' : (c.type === 'boss' ? 'Donjon · ' : '') + G.REGIONS[c.region].n;
+export const titreCombat = c => c.type === 'final' ? 'Combat final' : c.type === 'boss' ? 'Donjon · le boss' : c.salle ? `Donjon · salle ${c.donjon} sur 3` : G.REGIONS[c.region].n;
+const INTENT = { zone: '💢', soin: '💚', garde: '🛡️', totem: '🛡️', boum: '💣' };
+export const intention = (c, i) => `<i class="vis ${i.k === 'zone' || i.k === 'boum' ? 'z' : ['soin', 'garde', 'totem'].includes(i.k) ? 'aide' : ''}">${INTENT[i.k] || ''}${i.t ? portrait(c.unites.find(v => v.id === i.t)?.icone) : ''}${i.deg}</i>`;
+export const infoRencontre = g => g.ev.id === 'couloir' ? G.COULOIR : G.EVENEMENTS[g.ev.id];
+export const texteRencontre = g => { const d = infoRencontre(g); return d.enigme ? d.enigme[g.ev.q][0] : d.t; };
 
 // ---------- Carte du monde ----------
 export function contenu(g, t) {
-  const r = G.REGIONS[t.r], nom = { ville: 'ville', roc: t.r === 1 || t.r === 5 ? 'rocher' : 'montagne', monstre: MODELE_DE[r?.m[0]], elite: MODELE_DE[r?.m[1]], gisement: r && 'gis_' + r.res, coffre: 'coffre', autel: 'autel', donjon: 'donjon' }[t.o];
+  const r = G.REGIONS[t.r], nom = { ville: 'ville', roc: t.r === 1 || t.r === 5 ? 'rocher' : 'montagne', monstre: MODELE_DE[r?.m[t.m || 0][0]], elite: MODELE_DE[r?.m[t.m || 0][0]], evenement: 'evenement', gisement: r && 'gis_' + r.res, coffre: 'coffre', autel: 'autel', donjon: 'donjon' }[t.o];
   return nom ? image(nom, '') + (t.o === 'donjon' && !g.ouvert[t.r] ? '<span class="verrou">🔒</span>' : t.o === 'autel' ? `<span class="verrou">${G.ELEMENTS[t.el].i}</span>` : '') : '';
 }
 export function decrire(g, i) {
@@ -97,12 +103,13 @@ export function decrire(g, i) {
   switch (t.o) {
     case 'ville': return ['La ville', g.reliques.length === 5 ? "L'Ombre sans Nom vous attend ici." : 'La forge fabrique et améliore les objets.'];
     case 'roc': return ['Passage bloqué', 'Impossible de traverser.'];
-    case 'monstre': return [`Monstres de niveau ${n()}`, `${G.REGIONS[t.r].n}. Donnent 1 point d'élément.`];
+    case 'evenement': return ['Quelque chose vous attend', 'Approchez-vous pour découvrir cette rencontre. Le groupe votera.'];
+    case 'monstre': return [`${r.m[t.m || 0][1]} et sa bande · niveau ${n()}`, `${G.ROLES[r.m[t.m || 0][2]].t}. Donnent 1 point d'élément.`];
     case 'elite': return [`Groupe d'élite de niveau ${n(1)}`, "Plus dangereux, mais meilleur butin et 2 points d'élément."];
     case 'gisement': return [`Gisement de ${G.RESSOURCES[r.res].n.toLowerCase()}`, 'Chacun peut en récolter 2 par jour.'];
     case 'coffre': return ['Coffre', 'Chacun y trouve un objet ou des ressources.'];
     case 'autel': return [`Autel : ${G.ELEMENTS[t.el].n} ${G.ELEMENTS[t.el].i}`, `Chacun y gagne 1 point en ${G.ELEMENTS[t.el].n}.`];
-    case 'donjon': return [`Donjon : ${r.boss[0]}`, g.ouvert[t.r] ? `Niveau ${n()}. ${r.relique} : ${r.bt}.` : 'Fermé. Gagnez un combat dans cette région pour l\'ouvrir.'];
+    case 'donjon': return [`Donjon : ${r.boss[0]}`, g.ouvert[t.r] ? `3 salles puis le boss, niveau ${n() + 1}. Vos blessures restent d'une salle à l'autre. ${r.relique} : ${r.bt}.` : 'Fermé. Gagnez un combat dans cette région pour l\'ouvrir.'];
     default: return [r ? r.n : 'Plaine de la ville', 'Rien à signaler.'];
   }
 }

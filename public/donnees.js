@@ -2,19 +2,26 @@
 // et qu'on règle la difficulté. Après un changement, lance « npm test ».
 
 export const REGLAGES = { // niv = niveau du combat, n = nombre de joueurs
-  pvMonstre: niv => Math.round(4 + 5 * niv + 0.5 * niv * niv),
+  pvMonstre: niv => Math.round(4 + 4.6 * niv + 0.45 * niv * niv),
   pvChef: n => 1 + n / 2,                                             // multiplicateur
   pvBoss: (niv, n) => Math.round((12 + 7.5 * niv + 0.75 * niv * niv) * (0.8 + n * 0.1)),   // par joueur
-  degats: (niv, n) => Math.round((2 + 1.3 * niv) * [0.8, 1, 1.12, 1.2][n - 1]),
-  pas: 8,              // déplacements du groupe par jour
-  joursMenace: 3,      // la menace monte de 1 tous les X jours
+  degats: (niv, n) => Math.round((2 + 1.3 * niv) * [0.68, 1, 1.12, 1.2][n - 1]),
+  pas: 11,             // déplacements du groupe par jour
+  pvSalle: 0.75,       // PV des monstres dans les salles de donjon
+  joursMenace: 4,      // la menace monte de 1 tous les X jours
   // Butin, pour chaque joueur
   chanceRessource: 0.8, chanceEssence: 0.12, chanceObjet: 0.07,       // par monstre fouillé
   chanceObjetChef: 0.2, chanceObjetElite: 0.45,
   rarete: [0.7, 0.25, 0.05],                                          // commun, rare, épique
   raretePlus: [0.3, 0.6, 0.1],                                       // boss, élites et coffres
 };
-export const MENACE_MAX = 12;
+// Choisie au salon. pv et deg multiplient ceux des monstres ; menace = nombre de points avant de perdre.
+export const DIFFICULTES = {
+  facile: { n: 'Balade', i: '🌾', d: 'Pour découvrir le jeu tranquillement.', pv: 0.65, deg: 0.55, pas: 2, menace: 18 },
+  normal: { n: 'Aventure', i: '⚔️', d: "L'équilibre prévu, avec des donjons qui résistent.", pv: 0.95, deg: 0.9, pas: 0, menace: 14 },
+  difficile: { n: 'Périple', i: '🔥', d: 'Monstres plus solides. Il faut jouer ensemble.', pv: 1.1, deg: 1.1, pas: 0, menace: 13 },
+  cauchemar: { n: 'Cauchemar', i: '☠️', d: "Pour les groupes qui connaissent leurs cartes par cœur.", pv: 1.25, deg: 1.3, pas: 0, menace: 12 },
+};
 export const TOUR_OMBRE = 12; // au-delà, le groupe perd des PV à chaque tour de combat
 export const SAC_MAX = 12;
 
@@ -276,13 +283,67 @@ export function texteObjet(o) {
   return [...Object.entries(b.el).map(([e, n]) => `+${n} ${ELEMENTS[e].n}`), b.pv && `+${b.pv} PV`, b.bou && `+${b.bou} bouclier par tour`].filter(Boolean).join(', ');
 }
 
+// ---------- Terrain des combats ----------
+export const TERRAINS = {
+  herbes: { n: 'Hautes herbes', i: '🌾', t: "+20 % d'esquive. Le feu les embrase." },
+  eau: { n: 'Eau', i: '💧', t: 'Mouille ceux qui y sont. La foudre touche tous les ennemis dans l\'eau.' },
+  lave: { n: 'Lave', i: '🌋', t: 'Brûle ceux qui y entrent ou y restent.', danger: 1 },
+  feu: { n: 'Flammes', i: '🔥', t: "Brûle ceux qui y entrent ou y restent. S'éteint vite.", danger: 1 },
+  ronces: { n: 'Ronces', i: '🌿', t: 'Blesse ceux qui y entrent.', danger: 1 },
+  sable: { n: 'Sables mouvants', i: '⏳', t: "Arrête net ceux qui y entrent.", arret: 1 },
+  rune: { n: 'Rune de puissance', i: '✨', t: '+3 dégâts pour celui qui se tient dessus, monstres compris.' },
+};
+export const DEG_TERRAIN = { lave: niv => 3 + Math.floor(niv / 2), feu: niv => 2 + Math.floor(niv / 2), ronces: niv => 2 + Math.floor(niv / 3), tonneau: niv => 6 + niv };
+
+// ---------- Monstres ----------
+// Chaque rôle a sa façon de se battre. pv et deg multiplient les valeurs de base.
+export const ROLES = {
+  brute: { t: 'Fonce au contact', portee: 1, pm: 3, pv: 1, deg: 1 },
+  tireur: { t: 'Attaque de loin', portee: 4, pm: 2, pv: 0.9, deg: 0.9 },
+  soigneur: { t: 'Soigne le monstre le plus blessé', portee: 3, pm: 2, pv: 0.8, deg: 0.6, k: 'soin' },
+  garde: { t: 'Donne un bouclier aux monstres voisins', portee: 1, pm: 2, pv: 1.25, deg: 0.7, k: 'garde' },
+  bombe: { t: 'Court vers sa cible et explose', portee: 1, pm: 4, pv: 0.55, deg: 1.5, k: 'boum' },
+  buveur: { t: 'Se soigne en frappant', portee: 1, pm: 4, pv: 0.7, deg: 0.9, vol: 1 },
+  maudit: { t: 'Ses coups retirent 2 PA', portee: 2, pm: 2, pv: 1.1, deg: 0.7, malus: 2 },
+  sporeur: { t: 'Empoisonne', portee: 3, pm: 1, pv: 0.9, deg: 0.5, poison: 3 },
+  lanceur: { t: 'Frappe en zone, de très loin', portee: 6, pm: 1, pv: 0.8, deg: 0.8, k: 'zone' },
+  totem: { t: 'Protège tous les monstres à chaque tour', portee: 0, pm: 0, pv: 1.3, deg: 0, k: 'totem' },
+};
+
 // ---------- Régions ----------
 // el absent : les monstres y ont des éléments variés et le boss change d'élément à chaque tour.
+// m : [émoji, nom, rôle]. sol : terrains des combats [type, nombre de taches].
+// phases : ce qui change quand le boss tombe à 2/3 puis 1/3 de ses PV.
+//   ligne = chance d'attaquer sur toute une ligne · appelle = [monstre, nombre par joueur] · sol = [type, cases] · chaque = terrain ajouté à chaque tour
+//   deg = dégâts en plus · bou = bouclier par joueur · large = grandes zones · saute = se déplace partout · vole = coups au contact réduits de moitié
 export const REGIONS = [
-  { n: 'Prairie des Vents', i: '🌾', c: '#c9c46a', el: 'air', res: 'plume', centre: [2, 1.5], relique: 'Relique du Vent', bonus: { pm: 1 }, bt: '+1 PM', m: ['🐗', '🦔'], boss: ['Grand Cornu', '🐂'] },
-  { n: 'Bois Moussu', i: '🌲', c: '#5f9a55', el: 'terre', res: 'bois', centre: [10, 1], relique: 'Relique de Sève', bonus: { pv: 5 }, bt: '+5 PV', m: ['🐺', '🦉'], boss: ['Mère des Souches', '🌳'] },
-  { n: 'Marais Creux', i: '🪷', c: '#5f9591', el: 'eau', res: 'perle', centre: [11, 6.5], relique: 'Relique des Eaux', bonus: { main: 1 }, bt: '+1 carte en main', m: ['🐊', '🐸'], boss: ['Gobe-Lune', '🐙'] },
-  { n: 'Désert de Verre', i: '🏜️', c: '#e3b877', res: 'verre', centre: [6, 8], relique: 'Relique du Soleil', bonus: { deg: 1 }, bt: '+1 dégât', m: ['🦂', '🦅'], boss: ['Reine des Sables', '🐍'] },
-  { n: 'Mont Cendre', i: '🌋', c: '#b5735f', el: 'feu', res: 'cendre', centre: [1.5, 6.5], relique: 'Relique de Feu', bonus: { pa: 1 }, bt: '+1 PA', m: ['🦎', '🦇'], boss: ['Vieux Brasier', '🐉'] },
+  { n: 'Prairie des Vents', i: '🌾', c: '#c9c46a', el: 'air', res: 'plume', centre: [3, 2], relique: 'Relique du Vent', bonus: { pm: 1 }, bt: '+1 PM', sol: [['herbes', 3]], tonneaux: 2,
+    m: [['🐗', 'Sanglier', 'brute'], ['🦔', 'Hérisson', 'tireur'], ['🐇', 'Lièvre guérisseur', 'soigneur'], ['🐏', 'Bélier de garde', 'garde']], boss: ['Grand Cornu', '🐂'],
+    phases: [{ n: 'La grande charge', t: 'Il attaque sur des lignes entières. Quittez les cases rouges !', ligne: 0.7 }, { n: 'Le troupeau', t: 'Des sangliers accourent et il voit rouge.', ligne: 0.5, appelle: [0, 0.5], deg: 2 }] },
+  { n: 'Bois Moussu', i: '🌲', c: '#5f9a55', el: 'terre', res: 'bois', centre: [15, 2], relique: 'Relique de Sève', bonus: { pv: 5 }, bt: '+5 PV', sol: [['herbes', 2], ['ronces', 2]], tonneaux: 0,
+    m: [['🐺', 'Loup', 'brute'], ['🦉', 'Hibou', 'tireur'], ['🍄', 'Sporange', 'sporeur'], ['🐻', 'Ours', 'garde']], boss: ['Mère des Souches', '🌳'],
+    phases: [{ n: 'Les racines', t: 'Des ronces envahissent la clairière.', sol: ['ronces', 9], bou: 6 }, { n: "L'appel de la forêt", t: 'Des sporanges poussent autour d\'elle.', appelle: [2, 0.7], chaque: ['ronces', 2] }] },
+  { n: 'Marais Creux', i: '🪷', c: '#5f9591', el: 'eau', res: 'perle', centre: [16, 10], relique: 'Relique des Eaux', bonus: { main: 1 }, bt: '+1 carte en main', sol: [['eau', 4], ['herbes', 1]], tonneaux: 0,
+    m: [['🐊', 'Crocodile', 'brute'], ['🐸', 'Crapaud', 'tireur'], ['🦟', 'Moustique', 'buveur'], ['🪼', 'Méduse', 'soigneur']], boss: ['Gobe-Lune', '🐙'],
+    phases: [{ n: 'La grande marée', t: "L'eau monte. Attention à la foudre et aux coups d'air !", sol: ['eau', 18], large: 0.4 }, { n: 'Les tentacules', t: 'Des tentacules sortent de l\'eau.', appelle: ['tentacule', 0.8], large: 0.4 }] },
+  { n: 'Désert de Verre', i: '🏜️', c: '#e3b877', res: 'verre', centre: [9, 11], relique: 'Relique du Soleil', bonus: { deg: 1 }, bt: '+1 dégât', sol: [['sable', 3], ['rune', 1]], tonneaux: 1,
+    m: [['🦂', 'Scorpion', 'brute'], ['🦅', 'Aigle', 'tireur'], ['🪲', 'Scarabée explosif', 'bombe'], ['🧟', 'Momie', 'maudit']], boss: ['Reine des Sables', '🐍'],
+    phases: [{ n: 'Sous le sable', t: 'Elle disparaît et ressort où elle veut.', saute: 1, sol: ['sable', 8] }, { n: 'La nuée', t: 'Des scarabées explosifs surgissent du sol.', saute: 1, appelle: [2, 0.7], deg: 2 }] },
+  { n: 'Mont Cendre', i: '🌋', c: '#b5735f', el: 'feu', res: 'cendre', centre: [2.5, 10], relique: 'Relique de Feu', bonus: { pa: 1 }, bt: '+1 PA', sol: [['lave', 3]], tonneaux: 2,
+    m: [['🦎', 'Lézard', 'brute'], ['🦇', 'Chauve-souris', 'buveur'], ['👿', 'Diablotin', 'lanceur'], ['🧌', 'Golem de lave', 'garde']], boss: ['Vieux Brasier', '🐉'],
+    phases: [{ n: "L'envol", t: 'En l\'air, il craint moins les coups au contact.', vole: 1, ligne: 0.5 }, { n: 'La pluie de feu', t: 'La lave gagne du terrain à chaque tour.', vole: 1, chaque: ['lave', 3], large: 0.35, deg: 2 }] },
 ];
 export const FINAL = ["L'Ombre sans Nom", '👁️'];
+export const PHASES_FINAL = [
+  { n: 'Vos reflets', t: 'L\'Ombre donne vie à vos doubles.', appelle: ['reflet', 1], bou: 8 },
+  { n: 'La fin des temps', t: 'Tout s\'effondre. Frappez de toutes vos forces !', large: 0.45, ligne: 0.3, chaque: ['lave', 3], deg: 3 }];
+export const RENFORTS = { tentacule: ['🦑', 'Tentacule', 'brute', { pm: 0, portee: 2, pv: 0.7 }], reflet: ['👤', 'Reflet', 'brute', { pv: 0.8 }], totem: ['🏺', 'Totem', 'totem', {}] };
+
+// ---------- Donjons ----------
+// Trois salles puis le boss. Les PV ne remontent pas tout seuls entre les salles.
+export const SALLES = {
+  vagues: { n: 'La salle des vagues', t: 'Une deuxième vague arrivera quand la première tombera.' },
+  totems: { n: 'La salle des totems', t: 'Les totems protègent les monstres. Détruisez-les vite.' },
+  survie: { n: 'La salle maudite', t: 'Tenez 4 tours : les monstres arrivent sans fin.', tours: 4 },
+  gardiens: { n: 'La salle des gardiens', t: 'Deux chefs gardent la porte du maître des lieux.' },
+};

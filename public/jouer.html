@@ -23,7 +23,8 @@
 .choix .ligne { --c: #888; grid-template-columns: 62px 1fr; padding: 9px; box-shadow: inset 0 0 0 2px var(--c), 0 4px 0 #0a141b; } .choix .vign { grid-row: span 2; width: 58px; height: 58px; border-radius: 12px; display: grid; place-items: center; background: radial-gradient(circle at 50% 35%, color-mix(in srgb, var(--c) 78%, #fff), var(--c) 45%, color-mix(in srgb, var(--c) 45%, #101820)); box-shadow: inset 0 0 0 2px #f3dba0; } .choix .vign .ico { width: 40px; height: 40px; color: #fff; }
 .mute { display: block; margin: 0 auto calc(16px + env(safe-area-inset-bottom)); width: 46px; padding: 0; border-radius: 50%; }
 #ok { position: sticky; bottom: 12px; z-index: 6; } .fiche { display: grid; grid-template-columns: 116px 1fr; gap: 10px; align-items: center; } .fiche .por { width: 124px; height: 124px; margin: -8px; filter: drop-shadow(0 6px 5px #0008); animation: respire 2s infinite alternate ease-in-out; transform-origin: 50% 100%; } .fiche .titre { font-size: 21px; }
-.hero { text-align: center; } .hero .por { width: 170px; height: 170px; filter: drop-shadow(0 10px 8px #0007); animation: respire 2s infinite alternate ease-in-out; transform-origin: 50% 100%; }
+.rencontre { text-align: center; } .rencontre img { width: 190px; height: 190px; object-fit: contain; filter: drop-shadow(0 10px 8px #0008); animation: respire 2s infinite alternate ease-in-out; transform-origin: 50% 100%; }
+.hero { text-align: center; justify-items: center; } .hero .por { width: 170px; height: 170px; filter: drop-shadow(0 10px 8px #0007); animation: respire 2s infinite alternate ease-in-out; transform-origin: 50% 100%; }
 .annonce { position: fixed; left: 0; right: 0; top: 34vh; z-index: 30; text-align: center; font-family: Titre, sans-serif; font-weight: 800; font-size: 34px; padding: 14px; background: linear-gradient(90deg, transparent, #12222fee 18% 82%, transparent); color: #ffd84a; pointer-events: none; animation: annonce 1.3s forwards; } @keyframes annonce { 0% { transform: scale(1.7); opacity: 0; } 18%, 72% { transform: none; opacity: 1; } 100% { opacity: 0; transform: translateY(-20px); } }
 .info { min-height: 46px; } .jauge { background: var(--fond); border-radius: 8px; padding: 5px 10px; font-size: 14px; font-weight: 700; }
 details p { padding: 4px 0; font-size: 14px; } summary { cursor: pointer; padding: 6px 0; }
@@ -43,7 +44,7 @@ details p { padding: 4px 0; font-size: 14px; } summary { cursor: pointer; paddin
 <div id="app"></div><div id="msg" role="alert" hidden></div>
 <script type="module">
 import * as G from '/game.js';
-import { $, esc, codeURL, connecter, creerPlateau, etats, dessinerMonde, decrire, texteButin, icone, portraitClasse, COULEUR } from '/commun.js';
+import { $, esc, codeURL, connecter, creerPlateau, etats, dessinerMonde, decrire, texteButin, icone, image, portraitClasse, infoRencontre, texteRencontre, COULEUR } from '/commun.js';
 import { ICONE_CARTE } from '/icones.js';
 import { sfx, vibrer, surveiller, regler, reglages } from '/son.js';
 const code = codeURL(), app = $('#app');
@@ -66,7 +67,7 @@ const env = connecter(code, {
     const avant = g; g = m.g; sonner(avant, g); dessiner();
   },
 });
-function alerte(t, reste) { const e = $('#msg'); e.textContent = t; e.hidden = false; clearTimeout(attente); if (!reste) attente = setTimeout(() => e.hidden = true, 2500); }
+function alerte(t, reste) { const e = $('#msg'); e.textContent = t; e.hidden = false; clearTimeout(attente); if (!reste) attente = setTimeout(() => e.hidden = true, Math.max(2500, t.length * 55)); }
 const moi = s => s.c?.unites.find(u => u.camp === 'j' && u.j === s.moi);
 const ELC = { feu: '#d9502a', terre: '#96683a', eau: '#2a7fc4', air: '#3f9a80' };
 const dessin = id => icone(ICONE_CARTE[id.replace('+', '')] || 'card-random');
@@ -75,8 +76,8 @@ const annoncer = t => { const e = document.createElement('div'); e.className = '
 // Compare l'ancien et le nouvel état pour jouer les bons sons.
 function sonner(a, b) {
   if (!a) return; const p = a.joueurs[a.moi], q = b.joueurs[b.moi];
-  if (a.phase !== b.phase) { plateauCle = ''; if (b.phase === 'combat') { sfx('monstres'); vibrer([60, 40, 90]); annoncer('Combat !'); } if (b.phase === 'butin') { sfx('coffre'); vibrer([30, 40, 30, 40, 80]); } if (b.phase === 'gagne') { sfx('victoire'); vibrer([80, 60, 80, 60, 200]); } if (b.phase === 'perdu') sfx('defaite'); return; }
-  if (b.phase === 'combat' && a.c && b.c) { const u = moi(a), v = moi(b); if (v.pv < u.pv) { vibrer(v.pv <= 0 ? [120, 60, 220] : 70); sfx(v.pv <= 0 ? 'ko' : 'touche'); } else if (v.pv > u.pv) sfx('soin'); if (b.c.tour > a.c.tour && v.pv > 0) { sfx('tour'); vibrer([25, 50, 25]); annoncer('À toi de jouer'); } }
+  if (a.phase !== b.phase) { plateauCle = ''; if (b.phase === 'combat') { sfx('monstres'); vibrer([60, 40, 90]); annoncer(b.c.salle ? `Salle ${b.c.donjon}` : b.c.type !== 'combat' ? 'Le boss !' : 'Combat !'); } if (b.phase === 'evenement') { sfx('arrivee'); vibrer(40); } if (b.phase === 'butin') { sfx('coffre'); vibrer([30, 40, 30, 40, 80]); } if (b.phase === 'gagne') { sfx('victoire'); vibrer([80, 60, 80, 60, 200]); } if (b.phase === 'perdu') sfx('defaite'); return; }
+  if (b.phase === 'combat' && a.c && b.c) { if (a.c.uid !== b.c.uid) return; if (b.c.annonce && b.c.annonce.n !== a.c.annonce?.n) { sfx('boss'); vibrer([80, 50, 160]); annoncer(b.c.annonce.n); } const u = moi(a), v = moi(b); if (v.pv < u.pv) { vibrer(v.pv <= 0 ? [120, 60, 220] : 70); sfx(v.pv <= 0 ? 'ko' : 'touche'); } else if (v.pv > u.pv) sfx('soin'); if (b.c.tour > a.c.tour && v.pv > 0) { sfx('tour'); vibrer([25, 50, 25]); annoncer('À toi de jouer'); } }
   if (b.phase === 'carte') { if (a.pos !== b.pos) sfx('pas'); if (b.jour > a.jour) sfx('nuit'); const eq = x => Object.values(x.equip).concat(x.sac).reduce((n, o) => n + 1 + o.r, 0); if (eq(q) > eq(p)) { sfx(g.pos === G.VILLE ? 'forge' : 'coffre'); vibrer(40); } else if (Object.keys(q.res).some(k => q.res[k] > p.res[k])) sfx('or'); if (Object.values(q.el).reduce((x, y) => x + y) > Object.values(p.el).reduce((x, y) => x + y)) { sfx('autel'); vibrer(25); } }
 }
 let plateauCle = '', mainVue = '';
@@ -98,10 +99,11 @@ function dessiner() {
   const p = g.joueurs[g.moi], C = G.CLASSES[p.cls];
   if (g.phase !== 'combat') plateau = null;
   if (g.phase === 'salon') {
-    app.innerHTML = `<div class="centre hero">${portraitClasse(p.cls)}<h1>${esc(p.nom)}</h1><p class="doux">${g.joueurs.length} joueur${g.joueurs.length > 1 ? 's' : ''} dans la partie</p></div><button class="fort" id="go">Tout le monde est là, commencer</button>`;
-    $('#go').onclick = () => env({ t: 'commencer' });
+    app.innerHTML = `<div class="centre hero">${portraitClasse(p.cls)}<h1>${esc(p.nom)}</h1><p class="doux">${g.joueurs.length} joueur${g.joueurs.length > 1 ? 's' : ''} dans la partie</p></div><h2>Difficulté</h2><div class="pile">${Object.entries(G.DIFFICULTES).map(([k, d]) => `<button class="ligne ${g.diff === k ? 'actif' : ''}" data-diff="${k}"><span class="ic">${d.i}</span><b>${d.n}</b><small>${d.d}</small></button>`).join('')}</div><button class="fort" id="go">Tout le monde est là, commencer</button>`;
+    $('#go').onclick = () => env({ t: 'commencer' }); sur('[data-diff]', d => env({ t: 'difficulte', v: d.diff }));
   } else if (g.phase === 'carte') ecranCarte(p, C);
   else if (g.phase === 'combat') ecranCombat(p);
+  else if (g.phase === 'evenement') ecranRencontre(p);
   else if (g.phase === 'butin') {
     if (!p.choix) app.innerHTML = `<div class="centre"><div class="ic">🎒</div><h2>C'est noté</h2><p>${texteButin(p.butin)}</p><p class="doux">On attend les autres…</p></div>${absents()}`;
     else {
@@ -114,6 +116,14 @@ function dessiner() {
     $('#re').onclick = () => env({ t: 'rejouer' });
   }
   brancherAbsents();
+}
+
+function ecranRencontre(p) {
+  const d = infoRencontre(g), e = g.ev, dj = e.id === 'couloir', b = texteButin(p.butin);
+  app.innerHTML = `<div class="rencontre">${image(d.m, '')}</div><h1>${d.n}</h1>${dj && !e.res && b ? `<p class="panneau">Salle ${g.donjon.salle} terminée ! Tu trouves : ${b}</p>` : ''}${dj ? `<p class="panneau">❤️ Tes PV : <b>${g.donjon.pv[g.moi]}/${G.stats(g, p).pv}</b> · ${g.donjon.salle < 3 ? `salle ${g.donjon.salle + 1} sur 3 ensuite` : 'le boss ensuite !'}</p>` : ''}` + (e.res
+    ? `<div class="panneau"><p><b>${esc(e.res.choix)}</b></p><p>${esc(e.res.texte)}</p>${e.res.bonne && !e.res.texte.includes('Exact') ? `<p class="doux">La réponse était : ${esc(e.res.bonne)}.</p>` : ''}${b && b !== 'rien cette fois' ? `<p>Tu gagnes : ${b}</p>` : ''}</div><button class="fort" id="suite">Continuer</button>`
+    : `<p>${texteRencontre(g)}</p><div class="pile">${G.choixEvenement(g).map((c, i) => { const n = g.joueurs.filter(q => q.vote === i).length; return `<button class="${p.vote === i ? 'actif' : ''}" style="text-align:left" data-n="${i}" ${c.si && !c.si(g) ? 'disabled' : ''}><b>${c.n}</b>${n ? ` · ${n} vote${n > 1 ? 's' : ''}` : ''}${c.d ? `<br><small class="doux">${c.d}</small>` : ''}</button>`; }).join('')}</div>${g.joueurs.length > 1 ? '<p class="doux">Le choix le plus voté l\'emporte. En cas d\'égalité, le sort décide.</p>' : ''}${absents()}`);
+  sur('[data-n]', q => env({ t: 'vote', id: e.id, n: +q.n })); if ($('#suite')) $('#suite').onclick = () => env({ t: 'suite', id: e.id });
 }
 
 const V = 7; // la carte du téléphone montre 7 × 7 cases autour du groupe
@@ -137,17 +147,17 @@ function pageCarte(p, page) {
     if (G.hostile(t) && G.niveau(g, t.r, t.o === 'elite') > g.reliques.length + 2) b = '<p class="panneau" style="background:#6b2a22">⚠️ Trop fort pour vous en ce moment.</p>';
     b += `<button class="fort" id="aller" ${trop ? 'disabled' : ''}>${trop ? `Trop loin (${ch.length} pas)` : `${G.hostile(t) ? 'Attaquer' : 'Y aller'} (${ch.length} pas)`}</button>`;
   } else if (caseSel === null && ici) {
-    const nom = { gisement: 'Récolter', coffre: 'Ouvrir le coffre', autel: 'Prier', donjon: 'Entrer dans le donjon', final: "Affronter l'Ombre" }[ici.t];
+    const nom = { gisement: 'Récolter', coffre: 'Ouvrir le coffre', autel: 'Prier', evenement: 'Approcher', donjon: 'Entrer dans le donjon', final: "Affronter l'Ombre" }[ici.t];
     b = `<button class="fort" id="ici" ${ici.libre ? '' : 'disabled'}>${ici.libre ? nom : ici.t === 'donjon' ? 'Donjon fermé' : 'Déjà pris'}</button>`;
   } else if (caseSel === null && g.pos === G.VILLE) b = '<button class="fort" id="forge">Ouvrir la forge</button>';
-  page.innerHTML = `<div class="tete"><span>Jour ${g.jour}</span><span class="pts"><b>👣 ${g.pas} pas</b><b>Menace ${G.menace(g)}/${G.MENACE_MAX}</b></span></div>
+  page.innerHTML = `<div class="tete"><span>Jour ${g.jour}</span><span class="pts"><b>👣 ${g.pas} pas</b><b>Menace ${G.menace(g)}/${G.menaceMax(g)}</b></span></div>
     <div class="monde carre"></div><div class="panneau"><b>${titre}</b><p class="doux">${sous}</p></div>${b}
     <div class="deux"><button id="rappel" ${g.pos === G.VILLE || g.pas < 2 ? 'disabled' : ''}>🏘️ Ville (2 pas)</button><button id="nuit" class="${g.pas ? '' : 'fort'}">🌙 Camper</button></div>
     <p class="doux">Les pas sont communs à tout le groupe. Camper passe au jour suivant et les gisements repoussent, mais la menace monte tous les ${G.REGLAGES.joursMenace} jours.</p>`;
   dessinerMonde($('.monde'), g, { x0, y0, l: V, h: V, route: ch || [], choisie: caseSel ?? -1, k: g.moi });
   sur('.tuile', d => { caseSel = +d.i === caseSel || +d.i === g.pos ? null : +d.i; dessiner(); });
   if ($('#aller')) $('#aller').onclick = () => env({ t: 'aller', de: g.pos, vers: caseSel });
-  if ($('#ici')) $('#ici').onclick = () => env({ t: ['donjon', 'final'].includes(ici.t) ? ici.t : 'prendre' });
+  if ($('#ici')) $('#ici').onclick = () => env({ t: ['donjon', 'final', 'evenement'].includes(ici.t) ? ici.t : 'prendre' });
   if ($('#forge')) $('#forge').onclick = () => { onglet = 'sac'; dessiner(); };
   $('#rappel').onclick = () => env({ t: 'rappel' });
   $('#nuit').onclick = e => { const n = e.currentTarget; if (g.pas && !n.dataset.sur) { n.dataset.sur = 1; n.textContent = `Perdre ${g.pas} pas ?`; } else env({ t: 'nuit', jour: g.jour }); };
@@ -204,7 +214,7 @@ function ecranCombat(p) {
   const ko = peut && u.pa >= 3 && c.unites.find(v => v.camp === 'j' && v.pv <= 0 && !v.releve && G.dist(v.pos, u.pos) === 1);
   const st = k ? { ...u.stats, deg: u.stats.deg + (u.bonus.force || 0) + G.bonusClasse(c, u, k) } : null;
   const info = u.pv <= 0 ? 'Tu es K.-O. Un allié à côté de toi peut te relever pour 3 PA.' : c.aqui === 'm' ? 'Les monstres agissent…' : u.fini ? "Tour terminé, on attend les autres." :
-    k ? `<b>${k.n}</b> : ${G.texte(k, st)}. ${k.pa > u.pa ? 'Pas assez de PA.' : vise.length ? 'Touche une case jaune.' : k.cout && u.pv <= k.cout ? 'Pas assez de PV.' : k.invoc && G.creatures(c, u).length >= 2 ? 'Tu as déjà 2 créatures.' : k.bombe && G.bombesDe(c, u).length >= 4 ? 'Tu as déjà 4 bombes.' : 'Aucune cible possible.'}` : 'Touche une carte pour la jouer, ou une case bleue pour bouger. Les cases rouges seront frappées. 💧 bat 🔥 bat 💨 bat 🪨 bat 💧.';
+    k ? `<b>${k.n}</b> : ${G.texte(k, st)}. ${k.pa > u.pa ? 'Pas assez de PA.' : vise.length ? 'Touche une case jaune.' : k.cout && u.pv <= k.cout ? 'Pas assez de PV.' : k.invoc && G.creatures(c, u).length >= 2 ? 'Tu as déjà 2 créatures.' : k.bombe && G.bombesDe(c, u).length >= 4 ? 'Tu as déjà 4 bombes.' : 'Aucune cible possible.'}` : 'Touche une carte pour la jouer, ou une case bleue pour bouger. Les cases rouges seront frappées. Touche un monstre ou une case pour savoir ce qu\'ils font. 💧 bat 🔥 bat 💨 bat 🪨 bat 💧.';
   const neuve = u.main.join() !== mainVue; mainVue = u.main.join();
   $('#bas').innerHTML = `${u.pv > 0 ? `<div class="jauge">${G.jauge(c, u)}</div>` : ''}<div class="info">${info}</div><div class="main">${u.main.map((id, i) => boutonCarte(id, i, sel === i, u.pa)).join('')}</div>${ko ? `<button class="fort" id="rel">Relever ${esc(ko.nom)} (3 PA)</button>` : ''}
     <div class="deux"><button id="def" ${k ? '' : 'disabled'}>Défausser</button><button class="fort" id="fin" ${peut ? '' : 'disabled'}>Fin de tour</button></div>${absents()}`;
@@ -218,7 +228,7 @@ function toucher(i) {
   const c = g?.c, u = c && moi(g); if (!u) return;
   if (sel !== null) { const k = G.carte(u.main[sel]); if (k.pa <= u.pa && G.cibles(c, u, k).includes(i)) { sfx('jouer'); vibrer(18); env({ t: 'carte', idx: sel, id: k.id, pos: i }); } else { sel = null; dessiner(); } }
   else if (c.aqui === 'j' && !u.fini && G.atteignables(c, u).includes(i)) env({ t: 'bouger', pos: i });
-  else { const v = G.uniteEn(c, i); if (v) alerte(`${v.el ? G.ELEMENTS[v.el].i + ' ' : ''}${v.nom} : ${v.pv}/${v.max} PV${G.defense(c, v).esq ? `, esquive ${G.defense(c, v).esq} %` : ''}${G.defense(c, v).res ? `, résistance ${G.defense(c, v).res}` : ''}${v.intents?.length ? `, attaque à ${v.intents[0].deg}` : ''}`); }
+  else { const v = G.uniteEn(c, i), sol = c.sol[i] && G.TERRAINS[c.sol[i].t]; if (!v && sol) alerte(`${sol.i} ${sol.n} : ${sol.t}`); else if (v?.camp === 'n') alerte('Tonneau explosif : attaque-le pour le faire sauter. Il blesse tout le monde autour, vous compris !'); else if (v) alerte(`${v.el ? G.ELEMENTS[v.el].i + ' ' : ''}${v.nom} : ${v.pv}/${v.max} PV${G.defense(c, v).esq ? `, esquive ${G.defense(c, v).esq} %` : ''}${G.defense(c, v).res ? `, résistance ${G.defense(c, v).res}` : ''}${v.intents?.length ? `, attaque à ${v.intents[0].deg}` : ''}${v.role ? `. ${G.ROLES[v.role].t}.` : ''}${v.vole ? '. En vol : coups au contact réduits de moitié.' : ''}${sol ? ` ${sol.n} : ${sol.t}` : ''}`); }
 }
 // Son : tout bouton cliqué fait un petit bruit, et un bouton coupe tout.
 surveiller();

@@ -124,7 +124,7 @@ export class Scene {
   eclaire(p, c, i = 30) { this.flash.position.set(p.x, p.y + 0.9, p.z); this.flash.color.set(c); this.flash.intensity = i; }
   anneau(p, c, R = 1, dur = 0.5, y = 0.05) {
     const m = new T.Mesh(new T.RingGeometry(0.72, 1, 48), new T.MeshBasicMaterial({ color: new T.Color(c).multiplyScalar(1.5), transparent: true, side: T.DoubleSide, depthWrite: false })); m.rotation.x = -PI / 2; m.position.set(p.x, y + (p.y || 0) * 0, p.z); this.effets.add(m);
-    this.tween(dur, (e, k) => { m.scale.setScalar(0.1 + R * e); m.material.opacity = 1 - k; }, { e: SORT, fin: () => this.jeter(m) });
+    this.tween(dur, (e, k) => { m.scale.setScalar(0.1 + R * e); m.material.opacity = (R > 3 ? 0.45 : 1) * (1 - k); }, { e: SORT, fin: () => this.jeter(m) });
   }
   jeter(o) { o.parent?.remove(o); o.traverse(q => { if (q.isMesh && !q.userData.partage && q.material !== MATIERE && q.material !== LUEUR) q.material.dispose(); }); }
 
@@ -145,7 +145,7 @@ export class Scene {
   aller(mode) {
     if (this.mode === mode) return false; this.mode = mode; this.monde.visible = mode === 'monde'; this.combat.visible = mode === 'combat'; this.salon.visible = mode === 'salon';
     this.dom.replaceChildren(); this.vider(this.effets); this.anims.length = 0; this.libre = 0; for (const p of [this.lum, this.fum]) p.v.forEach(q => { q.vie = 0; });
-    const o = this.soleil.shadow.camera, d = mode === 'monde' ? 8.2 : 7; o.left = o.bottom = -d; o.right = o.top = d; o.near = 1; o.far = 32; o.updateProjectionMatrix(); return true;
+    const o = this.soleil.shadow.camera, d = mode === 'monde' ? 12.5 : 7; o.left = o.bottom = -d; o.right = o.top = d; o.near = mode === 'monde' ? -8 : 1; o.far = 36; o.updateProjectionMatrix(); return true;
   }
 
   // ---------- Salon : les héros autour d'un feu ----------
@@ -172,6 +172,7 @@ export class Scene {
     g.monde.forEach((t, i) => { const q = this.tuiles[i]; if (t.vu && !q.vu) { q.vu = true; this.reveler(g, i, neuf ? 0 : 0.15 + n++ * 0.05, neuf); } if (t.vu) this.objet(g, i, t); });
     if (change && !neuf) sfx('decouverte');
     // Le groupe marche de case en case
+    if (this.vedette && !g.ev) { const m = this.vedette.m; this.vedette = null; this.fumee(m.position, 8); this.jeter(m); this.groupe?.position.copy(this.pied(g, g.pos)); }
     const cle = g.joueurs.map(p => p.cls).join();
     if (this.cleGroupe !== cle || neuf) { this.cleGroupe = cle; this.groupe?.parent?.remove(this.groupe); this.groupe = new T.Group(); this.pion = g.joueurs.map((p, i) => { const m = creerModele(MODELE_DE[G.CLASSES[p.cls].icone] || 'parieur', true), k = g.joueurs.length, a = i / k * PI * 2 + 0.6; m.scale.setScalar(m.userData.echelle * 0.62); m.position.set(k > 1 ? Math.cos(a) * 0.2 : 0, 0, k > 1 ? Math.sin(a) * 0.17 : 0); this.groupe.add(m); return { m, phase: i * 1.7 }; }); this.monde.add(this.groupe); this.groupe.position.copy(this.pied(g, g.pos)); this.halo = this.halo || new T.Mesh(new T.RingGeometry(0.4, 0.47, 40), new T.MeshBasicMaterial({ color: new T.Color('#ffd84a').multiplyScalar(1.6), transparent: true, depthWrite: false })); this.halo.rotation.x = -PI / 2; this.halo.position.y = 0.03; this.groupe.add(this.halo); this.posGroupe = g.pos; }
     else if (avantPos !== g.pos) {
@@ -179,36 +180,52 @@ export class Scene {
       if (saut) { const p = this.groupe.position; this.fumee(p, 12); this.gerbe(p, 'or', 20); this.groupe.position.copy(this.pied(g, g.pos)); this.gerbe(this.groupe.position, 'or', 20); sfx('teleport'); }
       else { let de = this.groupe.position.clone(); ch.forEach((i, k) => { const a = de, b = this.pied(g, i); de = b; this.tween(0.26, (e, q) => { this.groupe.position.lerpVectors(a, b, q); this.groupe.position.y += Math.abs(Math.sin(q * PI * 2)) * 0.06; this.marche = 0.2; const r = Math.atan2(b.x - a.x, b.z - a.z); this.pion.forEach(o => { o.m.rotation.y += Math.atan2(Math.sin(r - o.m.rotation.y), Math.cos(r - o.m.rotation.y)) * 0.25; }); }, { delai: k * 0.26, e: x => x, fin: () => { sfx('pas'); this.fum.ajoute(a, { c: '#e8dcc0', t: 0.15, vie: 0.6, v: [0, 0.3, 0], grossit: 1.2, a: 0.4 }); } }); }); }
     }
-    const p = this.pied(g, g.pos); this.cadre([p.x * 0.16, 0, p.z * 0.16 + 0.1], 0.0, 0.93, 20.5, 0.125, neuf);
+    const p = this.pied(g, g.pos); this.cadre([p.x * 0.5, 0, p.z * 0.5 + 0.1], 0.0, 0.93, 25, 0.125, neuf);
   }
   compatible(g) { return g.monde.every((t, i) => !this.tuiles[i].vu || t.vu && this.tuiles[i].r === t.r); }
   pied(g, i) { const p = this.la(i), t = g.monde[i]; if (t.o) p.add(new T.Vector3(0.02, 0, 0.3)); return p; }
   batirMonde(g) {
-    this.vider(this.monde); this.groupe = null; this.cleGroupe = ''; this.decor(0); this.halo = null; this.s.fog.near = 45; this.s.fog.far = 110; this.soleil.intensity = 2.5; this.hemi.intensity = 1.1;
+    this.vider(this.monde); this.groupe = null; this.vedette = null; this.decors = new Map(); this.cleGroupe = ''; this.decor(0); this.halo = null; this.s.fog.near = 45; this.s.fog.far = 110; this.soleil.intensity = 2.5; this.hemi.intensity = 1.1;
     const mer = this.mer = new T.Mesh(new T.PlaneGeometry(90, 90, 1, 1), new T.ShaderMaterial({ uniforms: { t: { value: 0 } }, vertexShader: 'varying vec2 u;void main(){u=(modelMatrix*vec4(position,1.)).xz;gl_Position=projectionMatrix*viewMatrix*modelMatrix*vec4(position,1.);}',
-      fragmentShader: 'varying vec2 u;uniform float t;float n(vec2 p){return sin(p.x*1.7+t*.7)*sin(p.y*2.1-t*.5)+sin((p.x+p.y)*1.1+t*.4)*.7;}void main(){float d=max(abs(u.x)-6.7,abs(u.y)-4.7);float w=n(u)+n(u*2.3+3.)*.5;vec3 c=mix(vec3(.13,.55,.62),vec3(.05,.29,.45),smoothstep(0.,7.,d));c+=smoothstep(1.05,1.2,w)*.16;float e=smoothstep(.16,.0,abs(d-.38-sin(t*.9+w)*.1))+smoothstep(.1,.0,abs(d-.85-sin(t*.7+w)*.14))*.5;c=mix(c,vec3(.92,1.,.97),e*.75);gl_FragColor=vec4(c,1.);}' })); mer.rotation.x = -PI / 2; mer.position.y = -0.34; this.monde.add(mer);
+      fragmentShader: `varying vec2 u;uniform float t;float n(vec2 p){return sin(p.x*1.7+t*.7)*sin(p.y*2.1-t*.5)+sin((p.x+p.y)*1.1+t*.4)*.7;}void main(){float d=max(abs(u.x)-${(G.L / 2 + 0.2).toFixed(1)},abs(u.y)-${(G.H / 2 + 0.2).toFixed(1)});float w=n(u)+n(u*2.3+3.)*.5;vec3 c=mix(vec3(.13,.55,.62),vec3(.05,.29,.45),smoothstep(0.,7.,d));c+=smoothstep(1.05,1.2,w)*.16;float e=smoothstep(.16,.0,abs(d-.38-sin(t*.9+w)*.1))+smoothstep(.1,.0,abs(d-.85-sin(t*.7+w)*.14))*.5;c=mix(c,vec3(.92,1.,.97),e*.75);gl_FragColor=vec4(c,1.);}` })); mer.rotation.x = -PI / 2; mer.position.y = -0.34; this.monde.add(mer);
     this.tuiles = g.monde.map((_, i) => ({ y: [0.06, 0.02, -0.03, 0.05, 0.13][0] * 0 + graine(i + 3)() * 0.1, vu: false }));
     const nuage = T.mergeGeometries([[0, 0, 0, 0.36], [0.3, -0.06, 0.1, 0.27], [-0.3, -0.05, 0.05, 0.29], [0.05, -0.04, 0.3, 0.26], [0, -0.03, -0.3, 0.27]].map(([x, y, z, r]) => new T.IcosahedronGeometry(r, 2).translate(x, y, z)));
     this.nuages = new T.InstancedMesh(nuage, new T.MeshStandardMaterial({ color: '#d3def2', emissive: '#8fa8d8', emissiveIntensity: 0.12, roughness: 1 }), G.L * G.H); this.nuages.receiveShadow = true; this.nuages.frustumCulled = false; this.monde.add(this.nuages);
     this.tuiles.forEach((q, i) => { q.nuage = 1; q.n = 0.86 + graine(i + 50)() * 0.3; });
-    this.socle = new T.RoundedBoxGeometry(0.985, 0.5, 0.985, 2, 0.06);
+    this.sols = new T.InstancedMesh(new T.RoundedBoxGeometry(0.985, 0.5, 0.985, 2, 0.06), new T.MeshStandardMaterial({ roughness: 0.92 }), G.L * G.H); this.sols.receiveShadow = true; this.sols.frustumCulled = false; const zero = new T.Matrix4().makeScale(0, 0, 0); for (let i = 0; i < G.L * G.H; i++) { this.sols.setMatrixAt(i, zero); this.sols.setColorAt(i, new T.Color('#ffffff')); } this.monde.add(this.sols);
   }
   reveler(g, i, delai, net) {
-    const t = g.monde[i], q = this.tuiles[i], h = graine(i + 9), R = t.r === 5 ? PLAINE : AMB[t.r], p = this.la(i), k = new T.Group(); q.r = t.r; q.g = k; k.position.copy(p);
-    const c = new T.Color(R.s).offsetHSL(0, 0, (h() - 0.5) * 0.06), m = new T.Mesh(this.socle, new T.MeshStandardMaterial({ color: c, roughness: 0.92 })); m.position.y = -0.25; m.receiveShadow = true; k.add(m);
-    const nom = t.o === 'roc' ? [t.r === 1 ? 'rocher' : t.r === 5 ? 'rocher' : 'montagne'] : null, l = {};
-    if (t.o === 'roc') l[nom[0]] = [{ p: new T.Vector3(0, 0, 0), r: h() * 6, e: 1.08 }];
-    for (let j = 0; j < (t.o ? 2 : t.r === 1 ? 4 : 4); j++) { const a = h() * PI * 2, r = 0.36 + h() * 0.08, n = R.d[Math.floor(h() * R.d.length)]; if (n === 'rocher') continue; (l[n] ||= []).push({ p: new T.Vector3(Math.cos(a) * r, 0, Math.sin(a) * r - (t.o ? 0.08 : 0)), r: h() * 6, e: (n === 'pin' ? 0.62 : 0.72) * (0.8 + h() * 0.4) }); }
-    for (const n in l) this.instances(n, l[n], k); this.monde.add(k);
-    if (net) { q.nuage = 0; return; }
-    k.position.y = -1.4; this.tween(0.7, e => { k.position.y = -1.4 + (p.y + 1.4) * e; }, { delai, e: REBOND }); this.tween(0.55, e => { q.nuage = 1 - e; }, { delai, fin: () => this.lum.ajoute(p, { c: '#ffffff', t: 0.4, vie: 0.5, a: 0.5 }) });
+    const t = g.monde[i], q = this.tuiles[i], h = graine(i + 9), R = t.r === 5 ? PLAINE : AMB[t.r], k = q.g = new T.Group(); q.r = t.r; q.props = []; this.monde.add(k);
+    this.sols.setColorAt(i, new T.Color(R.s).offsetHSL(0, 0, (h() - 0.5) * 0.06)); this.sols.instanceColor.needsUpdate = true;
+    if (t.o === 'roc') this.planter(q, t.r === 1 || t.r === 5 ? 'rocher' : 'montagne', 0, 0, h() * 6, 1.08);
+    for (let j = 0; j < (t.o ? 2 : 4); j++) { const a = h() * PI * 2, r = 0.36 + h() * 0.08, n = R.d[Math.floor(h() * R.d.length)], rot = h() * 6, e = (n === 'pin' ? 0.62 : 0.72) * (0.8 + h() * 0.4); if (n !== 'rocher') this.planter(q, n, Math.cos(a) * r, Math.sin(a) * r - (t.o ? 0.08 : 0), rot, e); }
+    if (net) { q.nuage = 0; this.hauteur(i, 0); return; }
+    this.hauteur(i, -1.4); this.tween(0.7, e => this.hauteur(i, -1.4 + 1.4 * e), { delai, e: REBOND }); this.tween(0.55, e => { q.nuage = 1 - e; }, { delai, fin: () => this.lum.ajoute(this.la(i), { c: '#ffffff', t: 0.4, vie: 0.5, a: 0.5 }) });
+  }
+  // Tous les décors d'une même sorte sont dessinés d'un seul coup, pour rester fluide sur une grande carte.
+  planter(q, nom, x, z, r, e) {
+    let d = this.decors.get(nom);
+    if (!d) { const { mat, lum } = geometrieDecor(nom); d = { n: 0, l: [[mat, MATIERE], [lum, LUEUR]].filter(([g]) => g).map(([g, m]) => { const o = new T.InstancedMesh(g, m, G.L * G.H * 2); o.count = 0; o.castShadow = o.receiveShadow = m === MATIERE; o.frustumCulled = false; this.monde.add(o); return o; }) }; this.decors.set(nom, d); }
+    if (d.n >= G.L * G.H * 2) return; q.props.push({ d, k: d.n++, x, z, r, e }); d.l.forEach(o => { o.count = d.n; });
+  }
+  hauteur(i, dy) {
+    const q = this.tuiles[i], p = this.la(i), M = this.m4 ||= new T.Matrix4(), Q = this.q4 ||= new T.Quaternion(), v = this.v4 ||= new T.Vector3(), e = this.e4 ||= new T.Vector3(), Y = this.Y ||= new T.Vector3(0, 1, 0); p.y += dy; q.g.position.copy(p);
+    this.sols.setMatrixAt(i, M.makeTranslation(p.x, p.y - 0.25, p.z)); this.sols.instanceMatrix.needsUpdate = true;
+    for (const o of q.props) { M.compose(v.set(p.x + o.x, p.y, p.z + o.z), Q.setFromAxisAngle(Y, o.r), e.setScalar(o.e)); o.d.l.forEach(m => { m.setMatrixAt(o.k, M); m.instanceMatrix.needsUpdate = true; }); }
+  }
+  // Rencontre : la caméra s'approche et le personnage apparaît à côté du groupe.
+  afficherEvenement(g, nom) {
+    if (g.ev.id === 'couloir') { if (this.mode !== 'combat') return this.afficherSalon(g); if (!this.pause) { this.pause = true; this.dom.replaceChildren(); this.cadre([0, 0.3, 1.6], 0.2, 0.6, 12, 0.14); for (const o of this.unites.values()) { o.ko = false; o.cap = 0.3; } } return; }
+    this.afficherMonde(g); const p = this.la(g.pos); this.cadre([p.x + 0.1, 0.45, p.z], 0.1, 0.42, 5.4, 0.14); if (!this.vedette) this.groupe.position.set(p.x - 0.42, p.y, p.z + 0.12);
+    if (this.vedette?.nom === nom && this.vedette.m.parent) return; if (this.vedette) this.jeter(this.vedette.m);
+    const m = creerModele(nom, true), q = this.tuiles[g.pos], e = m.scale.x * 0.95; if (q.obj) q.obj.visible = false; m.position.set(p.x + 0.45, p.y, p.z - 0.02); m.rotation.y = -0.2; this.monde.add(m); this.vedette = { m, nom, phase: 1 }; this.tween(0.6, x => m.scale.setScalar(Math.max(0.01, e * x)), { e: REBOND }); this.fumee(m.position, 10); this.gerbe(m.position.clone().setY(0.6), 'or', 24); sfx('arrivee');
   }
   objet(g, i, t) {
     const q = this.tuiles[i], R = G.REGIONS[t.r], servi = t.pris?.length >= g.joueurs.length, ouvert = t.o === 'donjon' && g.ouvert[t.r], cle = `${t.o}${servi}${ouvert}${G.hostile(t) ? G.niveau(g, t.r, t.o === 'elite') : ''}`;
     if (q.cle === cle) return; const premiere = q.cle === undefined; q.cle = cle; if (q.obj) { this.jeter(q.obj); q.obj = null; } q.eti?.remove(); q.eti = null; q.anime = null;
     if (!t.o || t.o === 'roc') return;
     const o = q.obj = new T.Group(); q.g.add(o);
-    const nom = G.hostile(t) ? MODELE_DE[R.m[t.o === 'elite' ? 1 : 0]] : t.o === 'gisement' ? 'gis_' + R.res : t.o, m = creerModele(nom); o.add(m); m.scale.multiplyScalar({ ville: 1.35, donjon: 0.92, monstre: 0.72, elite: 0.95, coffre: 0.85, autel: 0.82, gisement: 0.85 }[t.o] || 0.8); m.rotation.y = 0.2;
+    const nom = G.hostile(t) ? MODELE_DE[R.m[t.m || 0][0]] : t.o === 'gisement' ? 'gis_' + R.res : t.o, m = creerModele(nom); o.add(m); m.scale.multiplyScalar({ ville: 1.35, donjon: 0.92, monstre: 0.72, elite: 0.95, coffre: 0.85, autel: 0.82, gisement: 0.85 }[t.o] || 0.8); m.rotation.y = 0.2;
     if (G.hostile(t)) { q.anime = m; const e = document.createElement('b'); e.className = 'niveau' + (t.o === 'elite' ? ' elite' : '') + (G.niveau(g, t.r, t.o === 'elite') > g.reliques.length + 2 ? ' fort' : ''); e.textContent = G.niveau(g, t.r, t.o === 'elite'); this.dom.append(e); q.eti = e; }
     if (t.o === 'elite') { const a = new T.Mesh(new T.RingGeometry(0.4, 0.46, 32), new T.MeshBasicMaterial({ color: new T.Color('#c05aff').multiplyScalar(1.7), transparent: true })); a.rotation.x = -PI / 2; a.position.y = 0.02; o.add(a); }
     if (t.o === 'autel' && !servi) { const a = new T.Mesh(new T.OctahedronGeometry(0.12), new T.MeshBasicMaterial({ color: new T.Color(G.ELEMENTS[t.el].c).multiplyScalar(2) })); a.position.y = 0.48; o.add(a); q.gemme = a; } else q.gemme = null;
@@ -219,22 +236,24 @@ export class Scene {
 
   // ---------- Combat ----------
   afficherCombat(c) {
-    const cle = c.murs.join() + c.type + c.region + c.niv;
+    const cle = c.uid; this.pause = false;
     if (this.aller('combat') || cle !== this.cleCombat) { this.cleCombat = cle; this.batirCombat(c); }
     this.jouer(c, c.fx, c);
   }
   batirCombat(c) {
-    this.vider(this.combat); this.dom.replaceChildren(); this.trophee = null; this.unites.clear(); this.poses = new Map(); this.vu = null; this.tour = 0; this.intro = this.t + 0.9; const i = c.type === 'final' ? 5 : c.region; this.decor(i); const A = this.amb;
+    this.vider(this.combat); this.dom.replaceChildren(); this.trophee = null; this.unites.clear(); this.poses = new Map(); this.vu = null; this.tour = 0; this.intro = this.t + 0.9; const i = c.type === 'final' ? 5 : c.region; this.decor(i); let A = this.amb; const dj = c.donjon !== null; this.terrain = new Map();
+    if (dj) { const n = x => '#' + new T.Color(x).lerp(new T.Color('#4f4860'), 0.55).getHexString(); A = this.amb = { ...A, s: n(A.s), f: n(A.f), roche: '#2f2838', p: i === 4 ? 'braises' : 'ombres' }; this.s.background = ciel('#07050d', '#2a1f3a'); this.s.fog = new T.Fog('#1a1326', 20, 48); this.soleil.intensity = 1.5; this.soleil.color.set('#c8b8ff'); this.hemi.intensity = 0.95; }
     this.ile(this.combat, 7.4, 7.4, A.roche); const sol = new T.Mesh(new T.CylinderGeometry(7.35, 7.4, 0.2, 48), new T.MeshStandardMaterial({ color: new T.Color(A.f).multiplyScalar(0.8), roughness: 0.95 })); sol.position.y = -0.17; sol.receiveShadow = true; this.combat.add(sol);
     const g = new T.RoundedBoxGeometry(0.965, 0.26, 0.965, 2, 0.05), d = this.dalles = new T.InstancedMesh(g, new T.MeshStandardMaterial({ roughness: 0.88 }), 64), M = new T.Matrix4(), h = graine(c.murs.join('') | 0), k = new T.Color(); d.receiveShadow = true;
     for (let j = 0; j < 64; j++) { const p = this.ici(j); d.setMatrixAt(j, M.makeTranslation(p.x, -0.13 + (h() - 0.5) * 0.02, p.z)); d.setColorAt(j, k.set((j + (j >> 3)) % 2 ? A.f : A.s).offsetHSL(0, 0, (h() - 0.5) * 0.035)); } this.combat.add(d);
     this.instances('mur', c.murs.map(j => ({ p: this.ici(j), r: Math.floor(h() * 4) * PI / 2, e: 1 })), this.combat);
-    const l = {}; for (let j = 0; j < 95; j++) { const a = h() * PI * 2, r = 5.9 + h() * 1.25, n = A.d[j % 5], x = Math.cos(a) * r, z = Math.sin(a) * r; if (Math.max(Math.abs(x), Math.abs(z)) < 4.4 || (z > 3.4 && (n === 'pin' || n === 'rocher'))) continue; (l[n] ||= []).push({ p: new T.Vector3(x, -0.07, z), r: h() * 6, e: (0.9 + h() * 0.9) * (n === 'brulot' ? 1.7 : 1) }); } for (const n in l) this.instances(n, l[n], this.combat);
-    if (i === 2 || i === 4) for (let j = 0; j < 13; j++) { // mares ou lave autour du terrain
+    if (dj) { const l = []; for (let j = 0; j < 14; j++) { const a = j / 14 * PI * 2 + 0.22, x = Math.cos(a) * 6, z = Math.sin(a) * 6; if (z > 3.2) continue; l.push({ p: new T.Vector3(x, -0.07, z), r: Math.atan2(-x, -z), e: 1.15 }); } this.instances('colonne', l, this.combat); for (const x of [-5, 5]) { const f = new T.PointLight('#ff9a4a', 17, 11, 1.6); f.position.set(x, 1.8, -3.6); this.combat.add(f); } }
+    const l = {}; for (let j = 0; j < (dj ? 0 : 95); j++) { const a = h() * PI * 2, r = 5.9 + h() * 1.25, n = A.d[j % 5], x = Math.cos(a) * r, z = Math.sin(a) * r; if (Math.max(Math.abs(x), Math.abs(z)) < 4.4 || (z > 3.4 && (n === 'pin' || n === 'rocher'))) continue; (l[n] ||= []).push({ p: new T.Vector3(x, -0.07, z), r: h() * 6, e: (0.9 + h() * 0.9) * (n === 'brulot' ? 1.7 : 1) }); } for (const n in l) this.instances(n, l[n], this.combat);
+    if (!dj && (i === 2 || i === 4)) for (let j = 0; j < 13; j++) { // mares ou lave autour du terrain
       const a = h() * PI * 2, r = 5.95 + h() * 0.85, m = new T.Mesh(new T.CircleGeometry(0.3 + h() * 0.45, 18), i === 4 ? new T.MeshBasicMaterial({ color: new T.Color('#ff5a1a').multiplyScalar(2.1) }) : new T.MeshStandardMaterial({ color: '#2f7f94', roughness: 0.12, metalness: 0.3 })); m.rotation.x = -PI / 2; m.scale.y = 0.7; m.position.set(Math.cos(a) * r, -0.062, Math.sin(a) * r); if (Math.max(Math.abs(m.position.x), Math.abs(m.position.z)) > 4.7) this.combat.add(m);
     }
     this.zones = []; for (let j = 0; j < 64; j++) { const z = new T.Mesh(this.planZone ||= new T.PlaneGeometry(0.92, 0.92), new T.MeshBasicMaterial({ color: new T.Color('#ff3a2a').multiplyScalar(1.3), transparent: true, opacity: 0, depthWrite: false })); z.rotation.x = -PI / 2; const p = this.ici(j, 0.012); z.position.copy(p); z.visible = false; this.combat.add(z); this.zones.push(z); }
-    this.nuagesLoin(); this.cadre([0, 0, -0.35], 0.3, 0.84, 18.2, 0.125, true);
+    if (!dj) this.nuagesLoin(); this.cadre([0, 0, -0.35], 0.3, 0.84, 18.2, 0.125, true);
   }
   nuagesLoin() { // bancs de nuages sous l'île
     const l = [], h = graine(8), g = T.mergeGeometries([[0, 0, 0, 1], [1.1, -0.2, 0.2, 0.75], [-1.1, -0.15, 0.1, 0.8], [0.3, -0.1, 0.8, 0.7]].map(([x, y, z, r]) => new T.IcosahedronGeometry(r, 2).translate(x, y, z)));
@@ -242,8 +261,8 @@ export class Scene {
     for (let i = 0; i < 26; i++) { const a = i / 26 * PI * 2 + h() * 0.3, r = 10.5 + h() * 9; o.setMatrixAt(i, M.compose(new T.Vector3(Math.cos(a) * r, -6.5 - h() * 3.5, Math.sin(a) * r), q.identity(), s.setScalar(0.9 + h() * 1.3))); } this.combat.add(o);
   }
   creerUnite(u) {
-    const m = creerModele(MODELE_DE[u.icone] || 'parieur', true), g = new T.Group(); g.add(m); this.combat.add(g); if (u.boss) m.scale.multiplyScalar(u.icone === '👁️' ? 1.5 : 1.35); if (u.chef) m.scale.multiplyScalar(1.3); if (u.camp === 'j' && !u.inv) m.scale.multiplyScalar(1.05);
-    const cercle = new T.Mesh(this.geoCercle ||= new T.RingGeometry(0.37, 0.43, 36), new T.MeshBasicMaterial({ color: new T.Color(u.inv ? '#7fe08a' : u.camp === 'j' ? '#5ac8ff' : '#ff5a4a').multiplyScalar(1.25), transparent: true, opacity: 0.9, depthWrite: false })); cercle.rotation.x = -PI / 2; cercle.position.y = 0.02; if (u.boss) cercle.scale.setScalar(1.25); g.add(cercle);
+    const m = creerModele(MODELE_DE[u.icone] || 'parieur', true), g = new T.Group(); g.add(m); this.combat.add(g); if (u.boss) m.scale.multiplyScalar(u.icone === '👁️' ? 1.5 : 1.35); if (u.chef) m.scale.multiplyScalar(1.3); if (u.camp === 'n') m.scale.multiplyScalar(0.95); if (u.camp === 'j' && !u.inv) m.scale.multiplyScalar(1.05);
+    const cercle = new T.Mesh(this.geoCercle ||= new T.RingGeometry(0.37, 0.43, 36), new T.MeshBasicMaterial({ color: new T.Color(u.inv ? '#7fe08a' : u.camp === 'j' ? '#5ac8ff' : '#ff5a4a').multiplyScalar(1.25), transparent: true, opacity: 0.9, depthWrite: false })); cercle.rotation.x = -PI / 2; cercle.position.y = 0.02; if (u.boss) cercle.scale.setScalar(1.25); if (u.camp !== 'n') g.add(cercle);
     const e = document.createElement('div'); e.className = `eti ${u.camp}${u.boss ? ' boss' : ''}`; this.dom.append(e);
     const o = { u, g, m, cercle, e, pos: u.pos, phase: alea(6), cap: u.camp === 'j' ? PI - 0.55 : 0.32, base: m.scale.x, geste: 0, choc: 0, marche: 0, h: new T.Box3().setFromObject(m).max.y }; g.position.copy(this.ici(u.pos)); m.rotation.y = o.cap; this.unites.set(u.id, o); return o;
   }
@@ -271,8 +290,10 @@ export class Scene {
       else if (f.k === 'glisse') this.apres(t, () => { const u = etat?.unites.find(x => x.id === f.u); if (!o || !u) return; const a = o.g.position.clone(), b = this.ici(u.pos); o.pos = u.pos; this.tween(0.28, x => { o.g.position.lerpVectors(a, b, x); this.fum.ajoute(o.g.position, { c: '#e8dcc0', t: 0.18, vie: 0.5, v: [0, 0.4, 0], grossit: 1, a: 0.35 }); }, { e: SORT, fin: () => { o.choc = 0.15; } }); sfx('glisse'); });
       else if (f.k === 'boum') { this.apres(t, () => this.explosion(p, f.el)); t += 0.16; }
       else if (f.k === 'invoc') this.apres(t, () => this.cercleMagique(p, '#7fe08a'));
+      else if (f.k === 'arc') this.apres(t, () => this.foudre(p, 0.5));
+      else if (f.k === 'phase') { t += 0.3; this.apres(t, () => { const C = '#ff5a4a'; this.eclaire(p, C, 90); this.secousse = 0.6; this.anneau(p, C, 6, 1.1); this.anneau(p, '#ffd84a', 4, 0.8); this.gerbe(p.clone().setY(0.6), 'ombre', 70, 2); sfx('boss'); }); t += 0.5; continue; }
       else if (f.k === 'piege') this.apres(t, () => { this.gerbe(p.setY(0.2), 'terre', 16); sfx('piege', p.x / 5); this.secousse = 0.12; });
-      if (f.t) { const n = empile[f.pos] = (empile[f.pos] || 0) + 1; this.apres(t + n * 0.05 - 0.05, () => this.texte(f, p, n)); }
+      if (f.t && f.k !== 'phase') { const n = empile[f.pos] = (empile[f.pos] || 0) + 1; this.apres(t + n * 0.05 - 0.05, () => this.texte(f, p, n)); }
     }
     this.libre = this.t + t + 0.1;
     if (etat) this.apres(t, () => this.synchro(etat, morts));
@@ -293,6 +314,7 @@ export class Scene {
       if (u.masque !== o.masque) { o.masque = u.masque; }
       this.etiquette(o, c);
     }
+    this.poserTerrain(c);
     // cases visées, bombes et pièges
     const z = new Set(c.unites.flatMap(u => (u.intents || []).flatMap(i => i.cases || []))); this.zones.forEach((m, i) => { m.visible = z.has(i); });
     const poses = new Map([...c.bombes.map(b => ['b' + b.pos, b]), ...c.pieges.map(b => ['p' + b.pos, b])]);
@@ -300,8 +322,29 @@ export class Scene {
     for (const [k, b] of poses) { let o = this.poses.get(k); if (!o) { const g = creerModele(k[0] === 'b' ? 'bombe' : 'piege'); g.position.copy(this.ici(b.pos)); this.combat.add(g); o = { g, bombe: k[0] === 'b' }; if (o.bombe) { o.e = document.createElement('b'); o.e.className = 'niveau bombe'; this.dom.append(o.e); } this.poses.set(k, o); this.tween(0.4, x => { g.position.y = (1 - x) * 1.2; g.scale.setScalar(0.3 + 0.7 * x); }, { e: REBOND }); sfx('pose'); } if (o.e) o.e.textContent = b.deg; if (o.bombe) o.ech = 0.85 + b.age * 0.15; }
   }
   etiquette(o, c) {
-    const u = o.u, but = (u.intents || []).map(i => i.k === 'zone' ? `<i class="vis z">💢${i.deg}</i>` : `<i class="vis"><img src="/img/${MODELE_DE[c.unites.find(v => v.id === i.t)?.icone] || 'parieur'}.webp" alt="">${i.deg}</i>`).join('');
-    o.e.innerHTML = `${but ? `<div class="buts">${but}</div>` : ''}<div class="etats">${this.etats(u)}</div><div class="vie"><i style="width:${100 * u.pv / u.max}%"></i><b>${u.pv <= 0 ? 'K.-O.' : u.pv}${u.bou ? ` <em>+${u.bou}</em>` : ''}</b>${u.el ? `<span class="el">${G.ELEMENTS[u.el]?.i || ''}</span>` : ''}</div>`;
+    const u = o.u; if (u.camp === 'n') { o.e.innerHTML = ''; return; } const but = (u.intents || []).map(i => this.intention(c, i)).join('');
+    o.e.innerHTML = `${but ? `<div class="buts">${but}</div>` : ''}<div class="etats">${u.boss ? '◆'.repeat(u.phase) + '◇'.repeat(3 - u.phase) + ' ' : ''}${this.etats(u)}</div><div class="vie"><i style="width:${100 * u.pv / u.max}%"></i><b>${u.pv <= 0 ? 'K.-O.' : u.pv}${u.bou ? ` <em>+${u.bou}</em>` : ''}</b>${u.el ? `<span class="el">${G.ELEMENTS[u.el]?.i || ''}</span>` : ''}</div>`;
+  }
+  // Terrain : eau, lave, herbes… créé et retiré au fil du combat
+  poserTerrain(c) {
+    for (const [i, o] of this.terrain) if (c.sol[i]?.t !== o.t) { this.terrain.delete(i); const g = o.g; if (o.t === 'herbes' || o.t === 'ronces') { this.tween(0.4, (e, k) => g.scale.setScalar(1 - k + 0.001), { fin: () => this.jeter(g) }); } else this.jeter(g); }
+    for (const i in c.sol) { if (this.terrain.has(i)) continue; const t = c.sol[i].t, g = new T.Group(), p = this.ici(+i); g.position.copy(p); this.combat.add(g); this.terrain.set(i, { t, g });
+      if (t === 'herbes' || t === 'ronces') { const m = creerModele(t === 'herbes' ? 'hautes' : 'ronces'); m.rotation.y = i * 1.3; g.add(m); }
+      if (t !== 'herbes') { const m = new T.Mesh(this.geoSol ||= new T.PlaneGeometry(0.965, 0.965), this.matiereSol(t)); m.userData.partage = true; m.rotation.x = -PI / 2; m.position.y = 0.008; g.add(m); }
+      if (this.tour) { g.scale.setScalar(0.01); this.tween(0.45, e => g.scale.setScalar(Math.max(0.01, e)), { e: REBOND }); this.fumee(p, 3, { lave: '#6a5a58', feu: '#6a5a58', eau: '#c8f2ff', ronces: '#7f8a5a' }[t] || '#e8d8b0'); }
+    }
+  }
+  matiereSol(t) {
+    this.tempsSol ||= { value: 0 }; this.matSol ||= {};
+    const c = { // couleur en fonction de la position p, du bruit n et du temps t
+      eau: 'c=mix(vec3(.05,.3,.45),vec3(.2,.62,.75),n);c+=smoothstep(.78,.9,n)*.45;a=.86;',
+      lave: 'float v=smoothstep(.42,.6,n);c=mix(vec3(1.25,.3,.03),vec3(.16,.035,.03),v);c+=smoothstep(.42,.25,n)*vec3(.6,.42,.06);',
+      feu: 'c=mix(vec3(.12,.05,.04),vec3(1.4,.4,.05),smoothstep(.5,.75,n));a=.9;',
+      ronces: 'c=vec3(.16,.13,.07);a=.45*smoothstep(1.,.5,l);',
+      sable: 'float s=sin(atan(q.y,q.x)*2.+l*9.-t*2.2)*.5+.5;c=mix(vec3(.62,.42,.2),vec3(.9,.7,.4),s);c*=mix(.45,1.,smoothstep(0.,.55,l));a=smoothstep(1.02,.9,l);',
+      rune: 'float r=smoothstep(.07,.0,abs(l-.78))+smoothstep(.05,.0,abs(l-.6))+smoothstep(.09,.0,abs(fract(atan(q.y,q.x)*.955+t*.12)-.5)*l)*step(l,.6)*step(.15,l);c=vec3(1.7,1.2,.25);a=clamp(r,0.,1.)*(.75+.25*sin(t*3.))+.12*step(l,.8);' }[t];
+    return this.matSol[t] ||= new T.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { t: this.tempsSol }, vertexShader: 'varying vec2 u,w;void main(){u=uv;vec4 p=modelMatrix*vec4(position,1.);w=p.xz;gl_Position=projectionMatrix*viewMatrix*p;}',
+      fragmentShader: `varying vec2 u,w;uniform float t;float h(vec2 p){return fract(sin(dot(p,vec2(12.9,78.2)))*43758.5);}float b(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}void main(){vec2 q=u*2.-1.;float l=length(q),a=1.;vec2 p=w*2.6;float n=b(p+vec2(t*.35,t*.2))*.6+b(p*2.1-vec2(t*.3,-t*.25))*.4;vec3 c;${c}gl_FragColor=vec4(c,a);#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}`.replace(/#include/g, '\n#include') });
   }
   // ---------- Gestes ----------
   geste(o, f, a, b, d) {
@@ -373,7 +416,7 @@ export class Scene {
   }
   adieu(a) { // dernier coup d'un combat, avant l'écran suivant
     if (this.mode !== 'combat') return 0; this.jouer(null, a.fx, null); const d = Math.max(0.3, this.libre - this.t);
-    this.apres(d, () => { if (a.gagne) { [...this.unites.values()].filter(o => o.u.camp === 'm').forEach(o => this.mourir(o)); this.zones.forEach(z => { z.visible = false; }); for (const o of this.unites.values()) { o.joie = true; o.cap = 0.3; } } else [...this.unites.values()].filter(o => o.u.camp === 'j').forEach(o => { o.ko = true; }); });
+    this.apres(d, () => { if (a.gagne) { [...this.unites.values()].filter(o => o.u.camp === 'm').forEach(o => this.mourir(o)); this.zones.forEach(z => { z.visible = false; }); for (const o of this.unites.values()) { if (o.u.camp === 'n') continue; o.joie = true; o.cap = 0.3; } } else [...this.unites.values()].filter(o => o.u.camp === 'j').forEach(o => { o.ko = true; }); });
     return d + (a.gagne ? 1.1 : 1.6);
   }
   fete(relique) { // victoire : confettis, et la relique si on l'a gagnée
@@ -401,11 +444,15 @@ export class Scene {
       this.tuiles.forEach((x, i) => { const p = this.la(i); p.y = 0.02 + Math.sin(t * 0.8 + i * 1.7) * 0.04 + (1 - x.nuage) * 0.8; this.nuages.setMatrixAt(i, M.compose(p, q.setFromAxisAngle(Y, i * 2.1), s.setScalar(Math.max(0.0001, x.nuage * x.n)))); if (x.anime) { const b = this.poser(x.anime, t, { phase: i }); x.anime.position.y = Math.max(0, Math.sin(t * 3 + i)) * 0.05 + 0; x.anime.rotation.y = 0.2 + Math.sin(t * 0.7 + i) * 0.35; } if (x.gemme) { x.gemme.rotation.y = t * 1.5; x.gemme.position.y = 0.5 + Math.sin(t * 2) * 0.04; } });
       this.nuages.instanceMatrix.needsUpdate = true; this.pion?.forEach(o => { o.marche = this.marche; const b = this.poser(o.m, t, o); if (!this.marche) o.m.rotation.y += Math.atan2(Math.sin(0.25 - o.m.rotation.y), Math.cos(0.25 - o.m.rotation.y)) * dt * 2; o.m.position.y = Math.max(0, b) * 0.02; }); if (this.halo) this.halo.scale.setScalar(1 + Math.sin(t * 3) * 0.06);
     }
+    if (this.mode === 'monde' && this.vedette) this.poser(this.vedette.m, t, this.vedette);
     if (this.mode === 'combat') {
+      if (this.tempsSol) this.tempsSol.value = t;
+      for (const [i, o] of this.terrain) if ((o.t === 'lave' || o.t === 'feu') && Math.random() < dt * (o.t === 'feu' ? 14 : 1.6)) { const p = this.ici(+i); this.lum.ajoute({ x: p.x + alea(-0.4, 0.4), y: 0.05, z: p.z + alea(-0.4, 0.4) }, { c: pick(TEINTE.feu), t: o.t === 'feu' ? alea(0.18, 0.34) : 0.09, vie: 0.7, v: [0, alea(0.7, 1.6), 0], f: 0.3, grossit: -0.5 }); }
       for (const o of this.unites.values()) {
+        if (o.u.camp === 'n') { o.m.rotation.y = o.phase; continue; }
         o.marche = Math.max(0, o.marche - dt); o.geste = Math.max(0, o.geste - dt * 2.6); o.choc = Math.max(0, o.choc - dt); const m = o.m, b = this.poser(m, t, o);
         m.rotation.y += Math.atan2(Math.sin(o.cap - m.rotation.y), Math.cos(o.cap - m.rotation.y)) * Math.min(1, dt * 12);
-        const vole = m.userData.nom === 'ombre' || m.userData.nom === 'dragon'; m.position.set(o.elan?.x || 0, (vole ? 0.12 + Math.sin(t * 1.8) * 0.1 : 0) + (o.joie ? Math.abs(Math.sin(t * 6 + o.phase)) * 0.35 : 0), o.elan?.z || 0); if (o.choc > 0) m.position.x += Math.sin(t * 90) * 0.06 * o.choc * 3;
+        const vole = m.userData.nom === 'ombre' || m.userData.nom === 'dragon'; m.position.set(o.elan?.x || 0, (vole ? 0.12 + Math.sin(t * 1.8) * 0.1 : 0) + (o.haut = (o.haut || 0) + ((o.u.vole ? 0.7 : 0) - (o.haut || 0)) * Math.min(1, dt * 3)) + (o.joie ? Math.abs(Math.sin(t * 6 + o.phase)) * 0.35 : 0), o.elan?.z || 0); if (o.choc > 0) m.position.x += Math.sin(t * 90) * 0.06 * o.choc * 3;
         m.rotation.x += ((o.ko ? -PI / 2 : 0) - m.rotation.x) * Math.min(1, dt * 9); if (o.ko) m.position.y += 0.16;
         if (!o.neuf && m.scale.x > o.base * 0.9) { const k = o.base * (1 + b * 0.012); m.scale.set(o.base * (1 + o.choc * 0.3), k * (1 - o.choc * 0.35), o.base * (1 + o.choc * 0.3)); }
         m.userData.mat.emissiveIntensity = o.choc * 2.6; m.userData.mat.color.setScalar(o.ko ? 0.55 : 1); if (o.bulle) o.bulle.material.uniforms.t.value = t; o.cercle.material.opacity = o.u.fini || o.ko ? 0.25 : 0.75 + Math.sin(t * 4) * 0.2;

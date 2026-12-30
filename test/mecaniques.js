@@ -9,9 +9,9 @@ function arene(cls, main, allie = 'gardien') {
   const g = G.nouvellePartie();
   g.joueurs.push(G.nouveauJoueur('a', 'Héros', cls), G.nouveauJoueur('b', 'Allié', allie));
   g.phase = 'carte'; G.lancerCombat(g, 'combat', 0);
-  const c = g.c; c.murs = []; const [u, a] = c.unites, m = c.unites.find(x => x.camp === 'm');
+  const c = g.c; c.murs = []; c.sol = {}; const [u, a] = c.unites, m = c.unites.find(x => x.camp === 'm');
   c.unites = [u, a, m]; u.pos = 36; a.pos = 52; m.pos = 37;
-  Object.assign(m, { pv: 200, max: 200, el: 'neutre', portee: 1, deg: 5, intents: [{ k: 'coup', t: u.id, deg: 5 }] });
+  Object.assign(m, { pv: 200, max: 200, el: 'neutre', role: 'brute', portee: 1, deg: 5, intents: [{ k: 'coup', t: u.id, deg: 5 }] });
   Object.assign(u, { pa: 20, main: [...main] }); u.stats.esq = a.stats.esq = 0; u.stats.deg = 0; a.stats.res = u.stats.res = 0; c.fx = [];
   const joue = (id, pos) => { u.pa = Math.max(u.pa, 6); if (!u.main.includes(id)) u.main.push(id); return G.agir(g, 0, { t: 'carte', idx: u.main.indexOf(id), id, pos }); };
   const finTour = () => { G.agir(g, 0, { t: 'fin' }); G.agir(g, 1, { t: 'fin' }); let n = 0; while (g.phase === 'combat' && c.aqui === 'm' && n++ < 50) G.etapeMonstre(g); };
@@ -61,6 +61,29 @@ x = arene('rodeur', []); x.m.pos = 39; x.u.pos = 35; x.joue('fleche', 39); verif
 x = arene('rodeur', []); { const p = x.u.pv; x.joue('camouflage', 36); x.finTour(); verifie('camouflage', x.u.pv === p); }
 x = arene('mage', []); x.joue('giclee', 37); x.joue('braise', 37); verifie('résonance', x.m.pv === 200 - 1 - 4);
 x = arene('druide', []); x.joue('seve', 36); verifie('sève débordante', x.u.bou === 4);
+// Terrain
+const sol = (x, i, t) => { x.c.sol[i] = { t, d: 0 }; };
+x = arene('mage', []); sol(x, 37, 'eau'); x.c.unites.push({ ...x.m, id: 'm9', pos: 12, st: {}, intents: [] }); sol(x, 12, 'eau'); x.joue('eclair', 37); verifie("la foudre court dans l'eau", x.c.unites.find(u => u.id === 'm9').pv < 200 && x.m.pv < 200);
+x = arene('gardien', []); sol(x, 38, 'lave'); x.joue('ecu', 37); verifie('pousser dans la lave', x.m.pos === 38 && x.m.pv === 200 - 2 - G.DEG_TERRAIN.lave(x.c.niv));
+x = arene('mage', []); sol(x, 37, 'herbes'); x.joue('braise', 37); verifie('le feu embrase les herbes', x.c.sol[37]?.t === 'feu');
+x = arene('mage', []); sol(x, 37, 'lave'); x.joue('giclee', 37); verifie("l'eau refroidit la lave", !x.c.sol[37]);
+x = arene('gardien', []); sol(x, 36, 'rune'); x.joue('taillade', 37); verifie('rune de puissance', x.m.pv === 200 - 4 - 3);
+x = arene('gardien', []); sol(x, 35, 'lave'); { const p = x.u.pv; G.agir(x.g, 0, { t: 'bouger', pos: 35 }); verifie('marcher dans la lave', x.u.pv === p - G.DEG_TERRAIN.lave(x.c.niv)); }
+x = arene('gardien', []); x.u.pm = 3; [28, 35, 44].forEach(i => sol(x, i, 'lave')); verifie('la lave ne se traverse pas', !G.atteignables(x.c, x.u).includes(20));
+x = arene('gardien', []); sol(x, 35, 'sable'); G.agir(x.g, 0, { t: 'bouger', pos: 35 }); verifie('sables mouvants', x.u.pm === 0);
+x = arene('rodeur', []); x.c.unites.push({ id: 't0', camp: 'n', nom: 'Tonneau', icone: '🛢️', pos: 38, pv: 1, max: 1, bou: 0, st: {}, bonus: {}, fini: true, intents: [] }); x.joue('fleche', 38); verifie('tonneau', x.m.pv < 200 && !x.c.unites.some(u => u.camp === 'n'));
+// Boss : chaque phase se déclenche, sans pouvoir en sauter une
+for (let r = 0; r <= 5; r++) {
+  Math.random = vrai; const g = G.nouvellePartie(); g.joueurs.push(G.nouveauJoueur('a', 'Héros', 'mage')); g.phase = 'carte'; G.lancerCombat(g, r === 5 ? 'final' : 'boss', r % 5); const c = g.c, b = c.unites.find(u => u.boss), vus = [b.phase];
+  for (let n = 0; n < 60 && g.phase === 'combat'; n++) { const u = c.unites.find(q => q.j === 0); Object.assign(u, { pa: 9, pv: u.max, pos: u.pos, fini: false, main: ['tirperce'] }); u.stats.deg = 500; c.murs = []; c.aqui = 'j'; const v = G.cibles(c, u, G.carte('tirperce')).find(i => G.uniteEn(c, i) === b); if (v !== undefined) G.agir(g, 0, { t: 'carte', idx: 0, id: 'tirperce', pos: v }); else { b.pos = [...Array(64).keys()].find(i => G.dist(i, u.pos) === 3 && !G.uniteEn(c, i)); } if (b.phase !== vus.at(-1)) vus.push(b.phase); }
+  verifie(`phases du boss ${r} : ${vus}`, vus.join() === '1,2,3' && g.phase !== 'combat' || r === 5 && vus.join() === '1,2,3');
+}
+// Tous les événements, avec chaque choix
+for (const [id, d] of Object.entries(G.EVENEMENTS)) for (let n = 0; n < (d.choix?.length || 3); n++) for (let q = 0; q < 12; q++) {
+  Math.random = vrai; const g = G.nouvellePartie(); g.joueurs.push(G.nouveauJoueur('a', 'A', 'mage'), G.nouveauJoueur('b', 'B', 'gardien')); g.joueurs.forEach(p => { for (const k in p.res) p.res[k] = 3; }); G.agir(g, 0, { t: 'commencer' });
+  g.pos = g.monde.findIndex(t => t.o === 'evenement'); g.monde[g.pos].e = id; G.agir(g, 0, { t: 'evenement' }); G.agir(g, 0, { t: 'vote', id, n }); G.agir(g, 1, { t: 'vote', id, n });
+  const txt = g.ev?.res?.texte; verifie(`événement ${id} ${n}`, txt && !/undefined|NaN/.test(txt) && g.joueurs.every(p => Object.values(p.res).every(v => v >= 0))); G.agir(g, 0, { t: 'suite', id }); verifie(`suite ${id} ${n} ${g.phase}`, ['carte', 'combat'].includes(g.phase));
+}
 Math.random = vrai;
 console.log(ko ? `${ko} vérification(s) ratée(s)` : `Mécaniques : tout est bon (${Object.keys(G.CARTES).length} cartes, ${Object.keys(G.CLASSES).length} classes)`);
 if (ko) process.exit(1);

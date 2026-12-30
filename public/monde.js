@@ -1,6 +1,7 @@
 // La carte du monde : création, brouillard et déplacements.
 import { REGIONS, ELEMENTS } from './donnees.js';
-export const L = 13, H = 9, VILLE = 4 * L + 6;
+import { EVENEMENTS } from './evenements.js';
+export const L = 19, H = 13, VILLE = 6 * L + 9;
 const rnd = n => Math.floor(Math.random() * n);
 const melange = a => { for (let i = a.length - 1; i > 0; i--) { const j = rnd(i + 1); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 const xy = i => [i % L, Math.floor(i / L)];
@@ -8,21 +9,22 @@ export const voisins = i => { const [x, y] = xy(i), r = []; if (x) r.push(i - 1)
 export const ecart = (a, b) => { const [x, y] = xy(a), [u, v] = xy(b); return Math.abs(x - u) + Math.abs(y - v); };
 
 // Une case : { r: région (5 = plaine de la ville), o: contenu, vu, pris: [joueurs déjà servis] }
-// o : 'ville' | 'roc' | 'monstre' | 'elite' | 'gisement' | 'coffre' | 'autel' | 'donjon' | null
+// m : quel monstre de la région on voit ; e : quel événement
+// o : 'ville' | 'roc' | 'monstre' | 'elite' | 'evenement' | 'gisement' | 'coffre' | 'autel' | 'donjon' | null
 export function creerMonde() {
   for (;;) {
     const m = Array.from({ length: L * H }, (_, i) => {
       const [x, y] = xy(i);
-      if (ecart(i, VILLE) <= 1) return { r: 5, o: i === VILLE ? 'ville' : null, vu: false, pris: [] };
-      const d = REGIONS.map(({ centre: [a, b] }) => Math.hypot(a - x, b - y) + Math.random() * 1.1);
+      if (ecart(i, VILLE) <= 2) return { r: 5, o: i === VILLE ? 'ville' : null, vu: false, pris: [] };
+      const d = REGIONS.map(({ centre: [a, b] }) => Math.hypot(a - x, b - y) + Math.random() * 1.4);
       return { r: d.indexOf(Math.min(...d)), o: null, vu: false, pris: [] };
     });
-    const autels = melange([0, 1, 2, 3, 4]).slice(0, 4), els = melange(Object.keys(ELEMENTS));
+    const autels = melange([0, 1, 2, 3, 4]).slice(0, 4), els = melange(Object.keys(ELEMENTS)); let evs = [];
     REGIONS.forEach((_, k) => {
       const c = melange([...m.keys()].filter(i => m[i].r === k)).sort((a, b) => ecart(b, VILLE) - ecart(a, VILLE));
-      m[c.splice(rnd(4), 1)[0]].o = 'donjon';
+      m[c.splice(rnd(6), 1)[0]].o = 'donjon';
       melange(c);
-      ['monstre', 'monstre', 'monstre', 'elite', 'gisement', 'gisement', 'coffre', 'roc', 'roc'].forEach(o => { const loin = o === 'elite' ? c.findIndex(j => ecart(j, VILLE) > 3) : -1, i = loin >= 0 ? c.splice(loin, 1)[0] : c.pop(); if (i !== undefined) m[i].o = o; });
+      ['monstre', 'monstre', 'monstre', 'monstre', 'monstre', 'elite', 'elite', 'gisement', 'gisement', 'gisement', 'coffre', 'coffre', 'evenement', 'evenement', 'evenement', 'roc', 'roc', 'roc', 'roc'].forEach(o => { const loin = o === 'elite' ? c.findIndex(j => ecart(j, VILLE) > 4) : -1, i = loin >= 0 ? c.splice(loin, 1)[0] : c.pop(); if (i === undefined) return; m[i].o = o; if (hostile(m[i])) m[i].m = rnd(4); if (o === 'evenement') { if (!evs.length) evs = melange(Object.keys(EVENEMENTS)); m[i].e = evs.pop(); } });
       if (autels.includes(k) && c.length) { const t = m[c.pop()]; t.o = 'autel'; t.el = els[autels.indexOf(k)]; }
     });
     // tout doit être accessible sans être obligé de se battre
@@ -51,8 +53,8 @@ export function chemin(m, de, vers) {
 export function nuitMonde(m, groupe) {
   m.forEach(t => { if (t.o === 'gisement') t.pris = []; });
   REGIONS.forEach((_, k) => {
-    if (m.filter(t => t.r === k && hostile(t)).length >= 2) return;
+    if (m.filter(t => t.r === k && hostile(t)).length >= 3) return;
     const libres = [...m.keys()].filter(i => m[i].r === k && !m[i].o && i !== groupe);
-    if (libres.length) m[libres[rnd(libres.length)]].o = 'monstre';
+    if (libres.length) Object.assign(m[libres[rnd(libres.length)]], { o: 'monstre', m: rnd(4) });
   });
 }
